@@ -23,6 +23,12 @@ public class CameraStreamer : MonoBehaviour
     [SerializeField]
     private int cameraId = 0;
 
+    [SerializeField]
+    private bool useCaptureCoordinator = true;
+
+    [SerializeField]
+    private bool verboseLogging = false;
+
     [Header("Networking")]
     [SerializeField]
     private WebSocketClient websocketClient;
@@ -38,7 +44,6 @@ public class CameraStreamer : MonoBehaviour
     private RenderTexture renderTexture;
     private Texture2D texture;
 
-    private bool captured = false;
     private uint frameId = 0;
 
     private void Start()
@@ -111,13 +116,20 @@ public class CameraStreamer : MonoBehaviour
             $"({width}x{height})"
         );
 
-        // Start continuous streaming
-        StartCoroutine(StreamFrames());
+        if (useCaptureCoordinator)
+        {
+            CaptureCoordinator.Register(this, targetFPS);
+        }
+        else
+        {
+            // Start continuous streaming (legacy unsynced mode)
+            StartCoroutine(StreamFrames());
+        }
     }
 
     private IEnumerator StreamFrames()
     {
-        float frameInterval = 1f / targetFPS;
+        float frameInterval = 1f / Mathf.Max(1, targetFPS);
 
         while (true)
         {
@@ -140,6 +152,27 @@ public class CameraStreamer : MonoBehaviour
         // Wait until Unity has rendered the frame
         yield return new WaitForEndOfFrame();
 
+        uint ts = (uint)(Time.realtimeSinceStartupAsDouble * 1000.0);
+        CaptureNow(0, ts);
+    }
+
+    public void CaptureAndSendSynced(uint syncId, uint timestampMs, bool resendMetadata)
+    {
+        if (renderTexture == null || texture == null || websocketClient == null || !websocketClient.IsConnected)
+        {
+            return;
+        }
+
+        if (resendMetadata && cameraMetadata != null)
+        {
+            _ = websocketClient.SendTextMessage(cameraMetadata.ToJson());
+        }
+
+        CaptureNow(syncId, timestampMs);
+    }
+
+    private void CaptureNow(uint syncId, uint timestampMs)
+    {
         // Remember current active RenderTexture
         RenderTexture previous = RenderTexture.active;
 
@@ -162,43 +195,37 @@ public class CameraStreamer : MonoBehaviour
 
         if (depthCapture != null)
         {
-            depthData =
-                depthCapture.CaptureDepthFrame();
+            depthData = depthCapture.CaptureDepthFrame();
         }
 
-        byte[] jpegData =
-            texture.EncodeToJPG(jpegQuality);
+        byte[] jpegData = texture.EncodeToJPG(jpegQuality);
 
-        frameId++;;
-        if (depthData != null)
+        frameId++;
+        if (verboseLogging && depthData != null)
         {
-            int centerIndex =
-                (height / 2) * width +
-                (width / 2);
-
             Debug.Log(
                 $"[RGB-D] Camera = {targetCamera.name} | " +
                 $"Camera Id = {cameraId} | " +
-                $"Frame = {frameId}"
+                $"Frame = {frameId} | Sync = {syncId}"
             );
         }
 
         byte[] packet = CreateRGBDPacket(
             jpegData,
             depthData,
-            frameId
+            frameId,
+            syncId,
+            timestampMs
         );
 
         if (packet != null)
         {
             _ = websocketClient.Send(packet);
         }
-
-        captured = true;
     }
 
     private byte[] CreatePacket(byte[] jpegData)
-    {   
+    {
         byte[] packet = new byte[4 + jpegData.Length];
 
         packet[0] = (byte)((cameraId >> 24) & 0xFF);
@@ -220,7 +247,9 @@ public class CameraStreamer : MonoBehaviour
     private byte[] CreateRGBDPacket(
         byte[] jpegData,
         float[] depthData,
-        uint currentFrameId
+        uint currentFrameId,
+        uint syncId,
+        uint timestampMs
     )
     {
         if (depthData == null)
@@ -234,8 +263,7 @@ public class CameraStreamer : MonoBehaviour
         }
 
         // Convert float depth → uint16
-        ushort[] depthUint16 =
-            new ushort[depthData.Length];
+        ushort[] depthUint16 = new ushort[depthData.Length];
 
         for (int i = 0; i < depthData.Length; i++)
         {
@@ -263,8 +291,7 @@ public class CameraStreamer : MonoBehaviour
         }
 
         // Convert uint16 depth → bytes
-        byte[] depthBytes =
-            new byte[depthUint16.Length * 2];
+        byte[] depthBytes = new byte[depthUint16.Length * 2];
 
         System.Buffer.BlockCopy(
             depthUint16,
@@ -274,39 +301,33 @@ public class CameraStreamer : MonoBehaviour
             depthBytes.Length
         );
 
-        int headerSize = 16;
+        // Header v2: 28 bytes
+        // 0..3: 'D','R','S','2'
+        // 4..7: camera_id (big-endian u32)
+        // 8..11: frame_id (big-endian u32)
+        // 12..15: sync_id (big-endian u32)
+        // 16..19: timestamp_ms (big-endian u32)
+        // 20..23: rgb_len (big-endian u32)
+        // 24..27: depth_len (big-endian u32)
+        int headerSize = 28;
 
-        byte[] packet =
-            new byte[
-                headerSize +
-                jpegData.Length +
-                depthBytes.Length
-            ];
+        byte[] packet = new byte[
+            headerSize +
+            jpegData.Length +
+            depthBytes.Length
+        ];
 
-        // Header
-        WriteUInt32(
-            packet,
-            0,
-            (uint)cameraId
-        );
+        packet[0] = (byte)'D';
+        packet[1] = (byte)'R';
+        packet[2] = (byte)'S';
+        packet[3] = (byte)'2';
 
-        WriteUInt32(
-            packet,
-            4,
-            currentFrameId
-        );
-
-        WriteUInt32(
-            packet,
-            8,
-            (uint)jpegData.Length
-        );
-
-        WriteUInt32(
-            packet,
-            12,
-            (uint)depthBytes.Length
-        );
+        WriteUInt32(packet, 4, (uint)cameraId);
+        WriteUInt32(packet, 8, currentFrameId);
+        WriteUInt32(packet, 12, syncId);
+        WriteUInt32(packet, 16, timestampMs);
+        WriteUInt32(packet, 20, (uint)jpegData.Length);
+        WriteUInt32(packet, 24, (uint)depthBytes.Length);
 
         // RGB
         System.Buffer.BlockCopy(
@@ -355,6 +376,8 @@ public class CameraStreamer : MonoBehaviour
 
     private void OnDestroy()
     {
+        CaptureCoordinator.Unregister(this);
+
         if (targetCamera != null)
         {
             targetCamera.targetTexture = null;

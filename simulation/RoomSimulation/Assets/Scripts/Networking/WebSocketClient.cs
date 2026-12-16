@@ -9,6 +9,9 @@ public class WebSocketClient : MonoBehaviour
     [SerializeField]
     private string serverUrl = "ws://localhost:8765";
 
+    [SerializeField]
+    private bool verboseLogging = false;
+
     private WebSocket websocket;
 
     public bool IsConnected =>
@@ -45,7 +48,10 @@ public class WebSocketClient : MonoBehaviour
 
         websocket.OnMessage += (bytes) =>
         {
-            Debug.Log($"Received {bytes.Length} bytes from server.");
+            if (verboseLogging)
+            {
+                Debug.Log($"Received {bytes.Length} bytes from server.");
+            }
         };
 
         await websocket.Connect();
@@ -74,7 +80,6 @@ public class WebSocketClient : MonoBehaviour
         }
     }
 
-    
     public async System.Threading.Tasks.Task Send(byte[] data)
     {
         if (!IsConnected)
@@ -85,7 +90,10 @@ public class WebSocketClient : MonoBehaviour
 
         await websocket.Send(data);
 
-        Debug.Log($"Sent binary data: {data.Length} bytes");
+        if (verboseLogging)
+        {
+            Debug.Log($"Sent binary data: {data.Length} bytes");
+        }
     }
 
     public async System.Threading.Tasks.Task SendTextMessage(string message)
@@ -101,6 +109,9 @@ public class WebSocketClient : MonoBehaviour
 
         await websocket.SendText(message);
 
-        Debug.Log($"Sent text message: {message}");
+        if (verboseLogging)
+        {
+            Debug.Log($"Sent text message: {message}");
+        }
     }
 }

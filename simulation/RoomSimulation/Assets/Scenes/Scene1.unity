@@ -966,6 +966,8 @@ MonoBehaviour:
   jpegQuality: 75
   targetFPS: 15
   cameraId: 0
+  useCaptureCoordinator: 1
+  verboseLogging: 0
   websocketClient: {fileID: 2127967420}
   cameraMetadata: {fileID: 1165806728}
   depthCapture: {fileID: 1165806729}
@@ -987,6 +989,8 @@ MonoBehaviour:
   jpegQuality: 75
   targetFPS: 15
   cameraId: 3
+  useCaptureCoordinator: 1
+  verboseLogging: 0
   websocketClient: {fileID: 2127967420}
   cameraMetadata: {fileID: 1464647779}
   depthCapture: {fileID: 1464647780}
@@ -1008,6 +1012,8 @@ MonoBehaviour:
   jpegQuality: 75
   targetFPS: 15
   cameraId: 1
+  useCaptureCoordinator: 1
+  verboseLogging: 0
   websocketClient: {fileID: 2127967420}
   cameraMetadata: {fileID: 233261506}
   depthCapture: {fileID: 233261507}
@@ -1029,6 +1035,8 @@ MonoBehaviour:
   jpegQuality: 75
   targetFPS: 15
   cameraId: 2
+  useCaptureCoordinator: 1
+  verboseLogging: 0
   websocketClient: {fileID: 2127967420}
   cameraMetadata: {fileID: 1289240008}
   depthCapture: {fileID: 1289240009}
@@ -3006,7 +3014,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &671125598
 Transform:
   m_ObjectHideFlags: 0
@@ -8979,6 +8987,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WebSocketClient
   serverUrl: ws://localhost:8765
+  verboseLogging: 0
 --- !u!4 &2127967421
 Transform:
   m_ObjectHideFlags: 0
@@ -17217,7 +17226,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!33 &7971706893869937158
 MeshFilter:
   m_ObjectHideFlags: 0
