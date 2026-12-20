@@ -121,6 +121,7 @@ def depth_to_point_cloud(
     rgb_frame=None,
     stride=2,
     max_depth=50.0,
+    return_pixels=False,
 ):
     """
     Convert a depth image into a 3D point cloud in Unity camera space.
@@ -168,8 +169,10 @@ def depth_to_point_cloud(
         & (sampled_depth <= max_depth)
     )
 
-    u = u[valid].astype(np.float32)
-    v = v[valid].astype(np.float32)
+    u_int = u[valid].astype(np.int32)
+    v_int = v[valid].astype(np.int32)
+    u = u_int.astype(np.float32)
+    v = v_int.astype(np.float32)
     z = sampled_depth[valid]
 
     x = (u - cx) * z / fx
@@ -185,5 +188,9 @@ def depth_to_point_cloud(
             cv2.COLOR_BGR2RGB,
         )
         colors = sampled_rgb[valid].astype(np.float32) / 255.0
+
+    if return_pixels:
+        pixels = np.column_stack((u_int, v_int))
+        return points, colors, pixels
 
     return points, colors

@@ -146,6 +146,15 @@ class FrameSynchronizer:
         with self._cond:
             return self._expire_locked(self._clock())
 
+    def reset(self) -> None:
+        """Reset sync state (e.g. when Unity reconnects and restarts sync_id from 1)."""
+        with self._cond:
+            self._pending.clear()
+            self._last_emitted_sync_id = 0
+            self._legacy_frames.clear()
+            self._legacy_first_at = None
+            self._last_legacy_signature = None
+
     def add_frame(self, frame: dict) -> Optional[FrameSet]:
         if frame is None:
             return None
@@ -158,6 +167,11 @@ class FrameSynchronizer:
 
         with self._cond:
             if sync_id > 0:
+                # Auto-detect sender restart (e.g. Unity Play Mode restarted with sync_id=1)
+                if sync_id <= 3 and self._last_emitted_sync_id > 10:
+                    self._pending.clear()
+                    self._last_emitted_sync_id = 0
+
                 if sync_id <= self._last_emitted_sync_id:
                     self._stats["dropped_stale"] += 1
                     self._expire_locked(now)

@@ -15,8 +15,14 @@ camera_frames = {}
 camera_metadata = {}
 
 
-async def handle_client(websocket, on_frame=None):
+async def handle_client(websocket, on_frame=None, on_connect=None):
     print("Unity client connected")
+    camera_frames.clear()
+    if on_connect is not None:
+        try:
+            on_connect()
+        except Exception as exc:
+            logger.warning("on_connect callback failed: %s", exc)
     try:
         async for message in websocket:
             if isinstance(message, str):
@@ -69,9 +75,9 @@ def get_camera_frame(camera_id):
     return camera_frames.get(camera_id)
 
 
-async def start_server(on_frame=None):
+async def start_server(on_frame=None, on_connect=None):
     print(f"Starting WebSocket server on ws://{HOST}:{PORT}")
-    handler = partial(handle_client, on_frame=on_frame)
+    handler = partial(handle_client, on_frame=on_frame, on_connect=on_connect)
     async with websockets.serve(handler, HOST, PORT, max_size=None):
         print("Server is listening...")
         await asyncio.Future()

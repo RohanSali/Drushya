@@ -1,0 +1,30 @@
+# Models & scene snapshots
+models/*.pt
+data/scene_snapshots/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Python tooling / caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment / Secrets
+.env
+.env.*
+!.env.example
+
+# Logs / Runtime
+*.log
+logs/
+tmp/
+temp/

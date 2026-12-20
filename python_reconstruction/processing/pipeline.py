@@ -1,5 +1,4 @@
 import numpy as np
-import open3d as o3d
 
 from processing.helpers import (
     build_camera_to_world,
@@ -24,7 +23,13 @@ def get_camera_transform(camera_metadata):
     )
 
 
-def reconstruct_single_camera(rgbd_frame, camera_metadata, stride=2, max_depth=50.0):
+def reconstruct_single_camera(
+    rgbd_frame,
+    camera_metadata,
+    stride=2,
+    max_depth=50.0,
+    return_pixels=False,
+):
     """
     Convert one RGB-D frame into camera-space and world-space point clouds.
 
@@ -49,32 +54,47 @@ def reconstruct_single_camera(rgbd_frame, camera_metadata, stride=2, max_depth=5
         vertical_fov_degrees=camera_metadata["fov"],
     )
 
-    points_camera, colors = depth_to_point_cloud(
-        depth_frame=depth_frame,
-        intrinsic_matrix=intrinsic_matrix,
-        rgb_frame=rgb_frame,
-        stride=stride,
-        max_depth=max_depth,
-    )
+    pixels = None
+    if return_pixels:
+        points_camera, colors, pixels = depth_to_point_cloud(
+            depth_frame=depth_frame,
+            intrinsic_matrix=intrinsic_matrix,
+            rgb_frame=rgb_frame,
+            stride=stride,
+            max_depth=max_depth,
+            return_pixels=True,
+        )
+    else:
+        points_camera, colors = depth_to_point_cloud(
+            depth_frame=depth_frame,
+            intrinsic_matrix=intrinsic_matrix,
+            rgb_frame=rgb_frame,
+            stride=stride,
+            max_depth=max_depth,
+        )
 
     transform = get_camera_transform(camera_metadata)
     # camera_points_to_world transforms to Unity world space and then
     # applies the Unity LH → Open3D RH conversion (Z-flip) internally.
     points_world = camera_points_to_world(points_camera, transform)
 
-    return {
+    result = {
         "camera_points": points_camera,
         "world_points": points_world,
         "colors": colors,
         "intrinsics": intrinsic_matrix,
         "camera_transform": transform,
     }
-
+    if return_pixels:
+        result["pixels"] = pixels
+    return result
 
 
 # Used only for Testing Purpose
 def visualize_point_cloud(points, colors=None, camera_position=None, coordinate_space="world"):
     """Display a point cloud in Open3D, optionally marking the camera position."""
+    import open3d as o3d
+
     if points is None or len(points) == 0:
         raise ValueError("No points available to visualize.")
 

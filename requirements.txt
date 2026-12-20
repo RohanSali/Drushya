@@ -2,3 +2,6 @@ opencv-python
 numpy
 open3d
 websockets>=15.0,<16.0
+scipy
+pytest
+ultralytics>=8.3

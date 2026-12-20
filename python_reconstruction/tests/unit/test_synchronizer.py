@@ -105,3 +105,24 @@ def test_wait_for_newer():
     fs = sync.wait_for_newer(0, timeout=0.05)
     assert fs is not None and fs.seq == 1
     assert sync.wait_for_newer(1, timeout=0.02) is None
+
+
+def test_reconnect_reset_and_auto_restart_detection():
+    clk = FakeClock(0.0)
+    sync = FrameSynchronizer([0, 1], max_wait_s=0.25, clock=clk)
+
+    # Simulate previous Unity session reaching sync_id=50
+    sync.add_frame(_frame(0, 50, 50, 5000))
+    fs1 = sync.add_frame(_frame(1, 50, 50, 5000))
+    assert fs1 is not None and fs1.sync_id == 50
+
+    # Unity restarts Play Mode and sends sync_id=1 -> auto-detected without dropping
+    sync.add_frame(_frame(0, 1, 1, 100))
+    fs2 = sync.add_frame(_frame(1, 1, 1, 100))
+    assert fs2 is not None and fs2.sync_id == 1 and fs2.complete is True
+
+    # Explicit reset() also clears state
+    sync.reset()
+    sync.add_frame(_frame(0, 1, 1, 200))
+    fs3 = sync.add_frame(_frame(1, 1, 1, 200))
+    assert fs3 is not None and fs3.sync_id == 1
