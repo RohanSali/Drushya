@@ -217,14 +217,21 @@ def decompose_object(
     col_whole = representative_color(cols_use)
 
     # Check whether a box fit is genuinely solid vs. hollow/compound (e.g. table, chair, shelf)
-    vox_check = voxelize(pts_use, cols_use, cfg.part_voxel_size)
+    # Use full uncapped points at voxel_size on the middle 50% height band so solid cubes
+    # with occluded top/bottom faces (horizontal camera views) are never over-split.
     is_hollow_box = False
-    if whole_fit.kind == "cube" and float(np.max(whole_fit.size)) >= 0.30:
+    if whole_fit.kind == "cube" and float(np.min(whole_fit.size)) >= 0.20:
         sx, sy, sz = [float(v) for v in whole_fit.size]
-        area_5faces = sx * sz + 2.0 * sy * (sx + sz)
-        expected_vox = area_5faces / (cfg.part_voxel_size ** 2)
-        coverage = len(vox_check.centers) / max(expected_vox, 1.0)
-        is_hollow_box = coverage < 0.62
+        y_lo = float(whole_fit.center[1] - 0.25 * sy)
+        y_hi = float(whole_fit.center[1] + 0.25 * sy)
+        mid_mask = (points[:, 1] >= y_lo) & (points[:, 1] <= y_hi)
+        if mid_mask.any():
+            mid_vox = voxelize(points[mid_mask], None, cfg.voxel_size)
+            expected_mid_sides = (2.0 * (0.5 * sy) * (sx + sz)) / (cfg.voxel_size ** 2)
+            side_cov = len(mid_vox.centers) / max(expected_mid_sides, 1.0)
+            is_hollow_box = side_cov < 0.38
+        else:
+            is_hollow_box = True
 
     if (whole_fit.score <= cfg.decompose_residual and not is_hollow_box) or len(pts_use) < 80:
         conf = float(
@@ -244,7 +251,7 @@ def decompose_object(
         )
 
     # Complex / hollow shape: peel internal slabs and DBSCAN-cluster remaining parts
-    vox = vox_check
+    vox = voxelize(pts_use, cols_use, cfg.part_voxel_size)
     slabs = _peel_internal_slabs(vox.centers.astype(np.float64), cfg)
 
     parts: List[Detection] = []

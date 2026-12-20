@@ -4,6 +4,7 @@ import math
 from typing import List, Tuple
 import cv2
 import numpy as np
+from scipy.ndimage import label as nd_label
 
 from perception.completion import representative_color
 from perception.config import PerceptionConfig
@@ -30,6 +31,37 @@ def _canonical_plane_key(normal: np.ndarray, offset: float) -> Tuple[float, floa
                 d = -d
             break
     return (float(n[0]), float(n[1]), float(n[2]), d)
+
+
+def _is_dense_contiguous_plane(u: np.ndarray, v: np.ndarray, span_u: float, span_v: float, cell: float = 0.25) -> bool:
+    """
+    Validate that plane inliers form a real contiguous surface (even if perspective-sparse
+    far from cameras) rather than a phantom plane slicing through scattered objects.
+    """
+    if len(u) < 10 or span_u < 1e-3 or span_v < 1e-3:
+        return False
+    u_min, v_min = float(u.min()), float(v.min())
+    iu = np.floor((u - u_min) / cell).astype(np.int32)
+    iv = np.floor((v - v_min) / cell).astype(np.int32)
+    nu = max(1, int(iu.max()) + 1)
+    nv = max(1, int(iv.max()) + 1)
+    if nu * nv > 400000:
+        return False
+
+    grid = np.zeros((nu, nv), dtype=np.uint8)
+    grid[iu, iv] = 1
+    occ = int(grid.sum())
+    expected_cells = max((span_u / cell) * (span_v / cell), 1.0)
+    coarse_fill = occ / expected_cells
+    if coarse_fill < 0.20:
+        return False
+
+    labeled, n_comp = nd_label(grid, structure=np.ones((3, 3), dtype=np.int32))
+    if n_comp == 0:
+        return False
+    comp_sizes = np.bincount(labeled.ravel())[1:]
+    largest_frac = int(comp_sizes.max()) / float(max(occ, 1))
+    return largest_frac >= 0.35
 
 
 def _plane_detection_from_inliers(
@@ -66,8 +98,7 @@ def _plane_detection_from_inliers(
         ext = hi - lo
         if min(float(ext[0]), float(ext[2])) < cfg.plane_min_side:
             return None, True
-        expected_vox = (float(ext[0]) * float(ext[2])) / (cfg.voxel_size ** 2)
-        if len(pts) / max(expected_vox, 1.0) < 0.25:
+        if not _is_dense_contiguous_plane(local[:, 0], local[:, 2], float(ext[0]), float(ext[2])):
             return None, True
 
         thickness = max(float(ext[1]), cfg.plane_min_thickness)
@@ -106,8 +137,7 @@ def _plane_detection_from_inliers(
         ext = hi - lo
         if min(float(ext[0]), float(ext[1])) < cfg.plane_min_side:
             return None, False
-        expected_vox = (float(ext[0]) * float(ext[1])) / (cfg.voxel_size ** 2)
-        if len(pts) / max(expected_vox, 1.0) < 0.25:
+        if not _is_dense_contiguous_plane(local[:, 0], local[:, 1], float(ext[0]), float(ext[1])):
             return None, False
 
         thickness = max(float(ext[2]), cfg.plane_min_thickness)
@@ -159,8 +189,7 @@ def _plane_detection_from_inliers(
     ext = hi - lo
     if min(float(ext[0]), float(ext[2])) < cfg.plane_min_side:
         return None, False
-    expected_vox = (float(ext[0]) * float(ext[2])) / (cfg.voxel_size ** 2)
-    if len(pts) / max(expected_vox, 1.0) < 0.25:
+    if not _is_dense_contiguous_plane(local[:, 0], local[:, 2], float(ext[0]), float(ext[2])):
         return None, False
 
     thickness = max(float(ext[1]), cfg.plane_min_thickness)

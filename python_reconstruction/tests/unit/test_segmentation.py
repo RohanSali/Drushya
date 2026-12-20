@@ -63,3 +63,43 @@ def test_open_scene_with_no_walls_detects_objects():
     assert len(res.object_detections) == 1
     assert res.object_detections[0].kind == "cube"
     assert res.object_detections[0].label == "cube"
+
+
+def test_perspective_sparse_ground_plane_and_floating_cube_sides_only():
+    # Reproduce the 4-frustum open ground plane (sparse far out, 4 corner gaps)
+    # plus a floating 1m cube seen only from its 4 vertical sides (no top/bottom).
+    xs, zs = np.meshgrid(
+        np.linspace(-9.0, 9.0, 220, dtype=np.float32),
+        np.linspace(-9.0, 9.0, 220, dtype=np.float32),
+        indexing="ij",
+    )
+    gx, gz = xs.ravel(), zs.ravel()
+    # Keep only 4 perspective frustum wedges (|x| >= 0.45*|z| or |z| >= 0.45*|x|)
+    in_frustum = (np.abs(gx) <= 1.2 * np.abs(gz) + 1.0) ^ (np.abs(gz) <= 1.2 * np.abs(gx) + 1.0)
+    in_frustum |= (np.hypot(gx, gz) < 2.5)
+    g_pts = np.column_stack((gx[in_frustum], np.zeros(in_frustum.sum(), dtype=np.float32), gz[in_frustum]))
+    g_cols = np.full((len(g_pts), 3), 0.92, dtype=np.float32)
+
+    # Floating 1m purple cube at y=1.0 (bottom at y=0.5), ONLY 4 vertical sides visible
+    c_pts, c_cols, _ = sample_box(
+        center=(0.0, 1.0, 0.0),
+        size=(1.0, 1.0, 1.0),
+        color=(0.65, 0.1, 0.65),
+        spacing=0.015,
+        skip_faces=("+y", "-y"),
+    )
+
+    pts = np.vstack((g_pts, c_pts)).astype(np.float32)
+    cols = np.vstack((g_cols, c_cols)).astype(np.float32)
+
+    res = ScenePerceptionPipeline(PerceptionConfig()).process(_fused(pts, cols))
+    # Exactly 1 ground plane surface, zero jagged corner fragments
+    assert len(res.surface_detections) == 1
+    assert res.surface_detections[0].kind == "cube"
+    # Exactly 1 solid floating cube (NOT split into 4 thin walls, NOT snapped to y=0)
+    assert len(res.object_detections) == 1
+    cube = res.object_detections[0]
+    assert cube.kind == "cube"
+    assert not cube.children
+    assert np.allclose(cube.center, [0.0, 1.0, 0.0], atol=0.04)
+    assert np.allclose(cube.size, [1.0, 1.0, 1.0], atol=0.04)
