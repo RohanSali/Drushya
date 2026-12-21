@@ -1,5 +1,7 @@
 import json
+import math
 import struct
+from typing import Any, Dict, Tuple
 import cv2
 import numpy as np
 
@@ -7,10 +9,14 @@ from config.settings import (
     FRAME_WIDTH,
     FRAME_HEIGHT,
 )
+from utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 _MAGIC_V2 = b"DRS2"
 _HEADER_V1_SIZE = 16
 _HEADER_V2_SIZE = 28
+_MAX_CAMERA_ID = 15
 
 
 def parse_packet_header(message: bytes):
@@ -92,12 +98,26 @@ def parse_rgbd_packet(message: bytes):
     rgb_length = header["rgb_length"]
     depth_length = header["depth_length"]
 
+    if not (0 <= camera_id <= _MAX_CAMERA_ID):
+        logger.warning("[RGB-D] Invalid camera_id=%s (must be 0..%d)", camera_id, _MAX_CAMERA_ID)
+        return None
+
+    expected_depth_bytes = FRAME_WIDTH * FRAME_HEIGHT * 2
+    if rgb_length <= 0 or depth_length != expected_depth_bytes:
+        logger.warning(
+            "[RGB-D] Invalid payload lengths rgb=%d depth=%d (expected depth=%d)",
+            rgb_length,
+            depth_length,
+            expected_depth_bytes,
+        )
+        return None
+
     expected_size = header_size + rgb_length + depth_length
     if len(message) != expected_size:
-        print(
-            f"[RGB-D] Invalid packet size. "
-            f"Expected={expected_size}, "
-            f"Received={len(message)}"
+        logger.warning(
+            "[RGB-D] Invalid packet size. Expected=%d Received=%d",
+            expected_size,
+            len(message),
         )
         return None
 
@@ -112,16 +132,14 @@ def parse_rgbd_packet(message: bytes):
     rgb_array = np.frombuffer(jpeg_data, dtype=np.uint8)
     rgb_frame = cv2.imdecode(rgb_array, cv2.IMREAD_COLOR)
     if rgb_frame is None:
-        print(
-            f"[RGB-D] Failed to decode RGB "
-            f"for Camera {camera_id}"
-        )
+        logger.warning("[RGB-D] Failed to decode RGB for Camera %s", camera_id)
         return None
-
-    if depth_length % 2 != 0:
-        print(
-            f"[RGB-D] Invalid depth length: "
-            f"{depth_length}"
+    if rgb_frame.shape != (FRAME_HEIGHT, FRAME_WIDTH, 3):
+        logger.warning(
+            "[RGB-D] Unexpected RGB resolution %s (expected (%d, %d, 3))",
+            rgb_frame.shape,
+            FRAME_HEIGHT,
+            FRAME_WIDTH,
         )
         return None
 
@@ -156,16 +174,69 @@ def parse_rgbd_packet(message: bytes):
     }
 
 
+def _is_finite_num(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def _extract_vec3(obj: Any) -> Tuple[bool, np.ndarray]:
+    if not isinstance(obj, dict):
+        return False, np.zeros(3, dtype=np.float64)
+    if not all(_is_finite_num(obj.get(k)) for k in ("x", "y", "z")):
+        return False, np.zeros(3, dtype=np.float64)
+    return True, np.array([float(obj["x"]), float(obj["y"]), float(obj["z"])], dtype=np.float64)
+
+
+def validate_metadata(data: Any) -> Tuple[bool, str]:
+    """Validate camera_metadata payload structure, dimensions, FOV, and orthonormal basis."""
+    if not isinstance(data, dict):
+        return False, "metadata must be a JSON object"
+    if data.get("type") != "camera_metadata":
+        return False, f"unexpected type: {data.get('type')!r}"
+
+    cam_id = data.get("camera_id")
+    if not isinstance(cam_id, int) or isinstance(cam_id, bool) or not (0 <= cam_id <= _MAX_CAMERA_ID):
+        return False, f"invalid camera_id: {cam_id!r}"
+
+    width = data.get("width")
+    height = data.get("height")
+    if width != FRAME_WIDTH or height != FRAME_HEIGHT:
+        return False, f"resolution {width}x{height} != {FRAME_WIDTH}x{FRAME_HEIGHT}"
+
+    fov = data.get("fov")
+    if not _is_finite_num(fov) or not (1.0 < float(fov) < 179.0):
+        return False, f"invalid fov: {fov!r}"
+
+    ok_pos, _ = _extract_vec3(data.get("position"))
+    if not ok_pos:
+        return False, "invalid or non-finite position vector"
+
+    basis_vecs = []
+    for key in ("right", "up", "forward"):
+        ok_v, vec = _extract_vec3(data.get(key))
+        if not ok_v:
+            return False, f"invalid or non-finite {key} vector"
+        if float(np.linalg.norm(vec)) <= 1e-3:
+            return False, f"zero-length {key} vector"
+        basis_vecs.append(vec / float(np.linalg.norm(vec)))
+
+    det = float(np.linalg.det(np.column_stack(basis_vecs)))
+    if abs(det) <= 0.2:
+        return False, f"degenerate camera basis (det={det:.3f})"
+
+    return True, "ok"
+
+
 def parse_metadata(message: str):
-    """
-    Parse a camera metadata JSON message.
-    """
+    """Parse and strictly validate a camera metadata JSON message."""
     try:
         data = json.loads(message)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, TypeError):
+        logger.warning("[Metadata] Invalid JSON payload")
         return None
 
-    if data.get("type") != "camera_metadata":
+    ok, reason = validate_metadata(data)
+    if not ok:
+        logger.warning("[Metadata] Rejected metadata: %s", reason)
         return None
 
     return data

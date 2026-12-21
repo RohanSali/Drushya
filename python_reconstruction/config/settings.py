@@ -1,7 +1,13 @@
+import os
 from pathlib import Path
 
 HOST = "localhost"
 PORT = 8765
+
+WEB_HOST = os.environ.get("DRUSHYA_WEB_HOST", "127.0.0.1")
+WEB_PORT = int(os.environ.get("DRUSHYA_WEB_PORT", "8000"))
+WS_HOST = os.environ.get("DRUSHYA_WS_HOST", HOST)
+WS_PORT = int(os.environ.get("DRUSHYA_WS_PORT", str(PORT)))
 
 NUM_CAMERAS = 4
 TARGET_CAMERA_IDS = [0, 1, 2, 3]
@@ -74,6 +80,8 @@ SEMANTIC_CONF = 0.35
 SEMANTIC_IMGSZ = 640
 SEMANTIC_MAX_HZ = 1.0
 SEMANTIC_MAX_AGE_S = 1.5
+
+MIDAS_MODEL_PATH = str(_ROOT / "models" / "midas_v21_small_256.onnx")
 
 SYNC_MAX_WAIT_S = 0.50
 SYNC_MAX_PENDING = 16

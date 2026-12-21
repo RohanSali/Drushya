@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drushya 3D — Live Monitor & Real-Data Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">DRUSHYA 3D</span>
+      <span class="brand-sub">Scene Regeneration</span>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="live">Live Monitor</button>
+      <button class="tab-btn" data-tab="studio">Real-Data Studio</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="temp-control" title="Scene complexity tradeoff: 0 = Simple primitives, 50 = Balanced, 100 = Detailed">
+        <span class="temp-label">Complexity</span>
+        <span class="temp-bound">0</span>
+        <input id="temp-slider" type="range" min="0" max="100" value="50" />
+        <span class="temp-bound">100</span>
+        <span id="temp-readout" class="temp-readout">50 (Balanced)</span>
+      </div>
+
+      <div id="producer-pill" class="status-pill idle">
+        <span class="pill-dot"></span>
+        <span id="producer-text">Producer: Idle</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: LIVE MONITOR -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="grid-2x2">
+        <div class="card">
+          <div class="card-header">
+            <span>Camera Feeds</span>
+            <span id="live-cam-count" class="badge">0/4 online</span>
+          </div>
+          <div class="cam-grid-2x2">
+            <div class="cam-tile"><span class="cam-tag">Cam 0</span><img id="live-cam-0" alt="Cam 0" /><div class="cam-wait">Waiting...</div></div>
+            <div class="cam-tile"><span class="cam-tag">Cam 1</span><img id="live-cam-1" alt="Cam 1" /><div class="cam-wait">Waiting...</div></div>
+            <div class="cam-tile"><span class="cam-tag">Cam 2</span><img id="live-cam-2" alt="Cam 2" /><div class="cam-wait">Waiting...</div></div>
+            <div class="cam-tile"><span class="cam-tag">Cam 3</span><img id="live-cam-3" alt="Cam 3" /><div class="cam-wait">Waiting...</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>Fused Point Cloud</span>
+            <span id="live-cloud-count" class="badge">0 pts</span>
+          </div>
+          <div id="live-cloud-view" class="viewport-3d"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>Generated 3D World</span>
+            <span id="live-world-count" class="badge">0 objects</span>
+          </div>
+          <div id="live-world-view" class="viewport-3d"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>Scene Hierarchy &amp; Inspector</span>
+            <span id="live-sync-tag" class="badge">Sync: 0</span>
+          </div>
+          <div class="hierarchy-split">
+            <div id="live-tree" class="tree-pane"></div>
+            <div class="inspector-pane">
+              <div class="inspector-title">Inspector</div>
+              <pre id="live-inspector" class="inspector-body">Select a node in the hierarchy.</pre>
+              <div class="inspector-title">Pipeline Stats</div>
+              <pre id="live-stats" class="inspector-body">Waiting for stream...</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: REAL-DATA STUDIO -->
+    <section id="tab-studio" class="tab-panel">
+      <div class="studio-toolbar">
+        <div class="toolbar-group">
+          <label>Preset
+            <select id="studio-preset">
+              <option value="inward_ring">Inward Ring (4-Cam N/E/S/W)</option>
+              <option value="room_corners">Room Corners (4-Cam Elevated)</option>
+            </select>
+          </label>
+          <label>Radius (m) <input id="studio-radius" type="number" step="0.2" min="0.5" max="20" value="3.5" /></label>
+          <label>Height (m) <input id="studio-height" type="number" step="0.1" min="0.2" max="10" value="1.6" /></label>
+          <label>FOV (deg) <input id="studio-fov" type="number" step="1" min="20" max="120" value="60" /></label>
+          <button id="studio-apply-preset" class="btn-secondary">Apply Preset</button>
+        </div>
+
+        <div class="toolbar-group">
+          <span id="midas-badge" class="badge">MiDaS: checking...</span>
+          <button id="studio-reconstruct" class="btn-primary">Generate Depth &amp; Reconstruct 3D</button>
+        </div>
+      </div>
+
+      <div id="studio-status" class="studio-status hidden"></div>
+
+      <div id="studio-cards" class="studio-cards"></div>
+
+      <div class="studio-results grid-studio-results">
+        <div class="card">
+          <div class="card-header">
+            <span>Point Cloud (Real Images)</span>
+            <span id="studio-cloud-count" class="badge">0 pts</span>
+          </div>
+          <div id="studio-cloud-view" class="viewport-3d"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>Generated 3D World</span>
+            <span id="studio-world-count" class="badge">0 objects</span>
+          </div>
+          <div id="studio-world-view" class="viewport-3d"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>Scene Hierarchy</span>
+            <span id="studio-timing-tag" class="badge">Ready</span>
+          </div>
+          <div class="hierarchy-split">
+            <div id="studio-tree" class="tree-pane"></div>
+            <div class="inspector-pane">
+              <div class="inspector-title">Inspector</div>
+              <pre id="studio-inspector" class="inspector-body">Run reconstruction to inspect nodes.</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

@@ -5,3 +5,6 @@ websockets>=15.0,<16.0
 scipy
 pytest
 ultralytics>=8.3
+fastapi
+uvicorn[standard]
+python-multipart
