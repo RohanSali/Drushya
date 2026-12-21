@@ -247,40 +247,42 @@ jobs:
       - name: Cleanup old Drushya images
         if: success()
         run: |
+          ssh \
+            -i ~/.ssh/id_ed25519 \
+            -o StrictHostKeyChecking=yes \
+            -o ProxyCommand="cloudflared access ssh --hostname %h" \
+            "$SERVER_USER@$SERVER_HOST" \
+            "GHCR_IMAGE_PREFIX='$GHCR_IMAGE_PREFIX' bash -s" <<'REMOTE'
+          set -e
           for SVC in drushya-core drushya-web; do
-            ssh \
-              -i ~/.ssh/id_ed25519 \
-              -o StrictHostKeyChecking=yes \
-              -o ProxyCommand="cloudflared access ssh --hostname %h" \
-              "$SERVER_USER@$SERVER_HOST" \
-              "IMAGE_REPO='$GHCR_IMAGE_PREFIX/$SVC' bash -s" <<'REMOTE'
-                set -e
-                declare -A SEEN_IMAGES
-                declare -a OLD_TAGS
-                COUNT=0
+            IMAGE_REPO="$GHCR_IMAGE_PREFIX/$SVC"
+            declare -A SEEN_IMAGES=()
+            declare -a OLD_TAGS=()
+            COUNT=0
 
-                while read -r IMAGE_ID TAG; do
-                  if [[ -n "${SEEN_IMAGES[$IMAGE_ID]+x}" ]]; then
-                    if [[ "${SEEN_IMAGES[$IMAGE_ID]}" == "delete" ]]; then
-                      OLD_TAGS+=("$TAG")
-                    fi
-                    continue
-                  fi
+            while read -r IMAGE_ID TAG; do
+              if [[ -n "${SEEN_IMAGES[$IMAGE_ID]+x}" ]]; then
+                if [[ "${SEEN_IMAGES[$IMAGE_ID]}" == "delete" ]]; then
+                  OLD_TAGS+=("$TAG")
+                fi
+                continue
+              fi
 
-                  COUNT=$((COUNT + 1))
-                  if [ "$COUNT" -le 3 ]; then
-                    SEEN_IMAGES[$IMAGE_ID]="keep"
-                    echo "Keeping image: $IMAGE_REPO:$TAG"
-                  else
-                    SEEN_IMAGES[$IMAGE_ID]="delete"
-                    OLD_TAGS+=("$TAG")
-                  fi
-                done < <(docker image ls "$IMAGE_REPO" --no-trunc --format '{{.ID}} {{.Tag}}')
+              COUNT=$((COUNT + 1))
+              if [ "$COUNT" -le 3 ]; then
+                SEEN_IMAGES[$IMAGE_ID]="keep"
+                echo "Keeping image: $IMAGE_REPO:$TAG"
+              else
+                SEEN_IMAGES[$IMAGE_ID]="delete"
+                OLD_TAGS+=("$TAG")
+              fi
+            done < <(docker image ls "$IMAGE_REPO" --no-trunc --format '{{.ID}} {{.Tag}}')
 
-                for TAG in "${OLD_TAGS[@]}"; do
-                  echo "Removing old image: $IMAGE_REPO:$TAG"
-                  docker image rm "$IMAGE_REPO:$TAG" || true
-                done
-                echo "Image cleanup completed for $IMAGE_REPO."
-            REMOTE
+            for TAG in "${OLD_TAGS[@]}"; do
+              echo "Removing old image: $IMAGE_REPO:$TAG"
+              docker image rm "$IMAGE_REPO:$TAG" || true
+            done
+            echo "Image cleanup completed for $IMAGE_REPO."
+            unset SEEN_IMAGES OLD_TAGS
           done
+          REMOTE
