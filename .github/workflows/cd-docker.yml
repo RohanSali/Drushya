@@ -125,7 +125,7 @@ jobs:
       TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       SERVER_HOST: ${{ vars.SERVER_HOST }}
       SERVER_USER: ${{ vars.SERVER_USER }}
-      DEPLOY_DIR: /home/rohan/projects/durushya
+      DEPLOY_DIR: /home/rohan/projects/drushya
       GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
       GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
       GHCR_IMAGE_PREFIX: ${{ vars.GHCR_IMAGE_PREFIX }}
