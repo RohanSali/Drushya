@@ -1,0 +1,56 @@
+services:
+  drushya-core:
+    image: ${GHCR_IMAGE_PREFIX}/drushya-core:${IMAGE_TAG:-latest}
+    container_name: drushya-core
+    environment:
+      DRUSHYA_INGEST_HOST: 0.0.0.0
+      DRUSHYA_INGEST_PORT: "8765"
+      DRUSHYA_API_HOST: 0.0.0.0
+      DRUSHYA_API_PORT: "8080"
+      DRUSHYA_ENABLE_SEMANTICS: "${DRUSHYA_ENABLE_SEMANTICS:-0}"
+      DRUSHYA_STREAM_MAX_HZ: "${DRUSHYA_STREAM_MAX_HZ:-5.0}"
+      DRUSHYA_STREAM_MAX_CLOUD_POINTS: "${DRUSHYA_STREAM_MAX_CLOUD_POINTS:-60000}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    networks:
+      - drushya-net
+      - proxy-net
+    restart: unless-stopped
+
+  drushya-web:
+    image: ${GHCR_IMAGE_PREFIX}/drushya-web:${IMAGE_TAG:-latest}
+    container_name: drushya-web
+    environment:
+      WEB_DEMO_HOST: 0.0.0.0
+      WEB_DEMO_PORT: "8000"
+      DRUSHYA_CORE_HTTP_URL: http://drushya-core:8080
+      DRUSHYA_CORE_WS_URL: ws://drushya-core:8080
+    volumes:
+      - drushya-web-models:/app/web_demo/models
+    depends_on:
+      drushya-core:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/status', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 6
+      start_period: 20s
+    networks:
+      - drushya-net
+      - proxy-net
+    restart: unless-stopped
+
+volumes:
+  drushya-web-models:
+
+networks:
+  drushya-net:
+    driver: bridge
+  proxy-net:
+    name: ${PROXY_NETWORK:-web}
+    external: true

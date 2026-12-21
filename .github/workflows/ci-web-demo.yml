@@ -1,0 +1,66 @@
+name: CI - Web Demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web_demo/**"
+      - "python_reconstruction/api/**"
+      - "python_reconstruction/cameras/receiver.py"
+      - ".github/workflows/ci-web-demo.yml"
+  pull_request:
+    paths:
+      - "web_demo/**"
+      - "python_reconstruction/api/**"
+      - "python_reconstruction/cameras/receiver.py"
+      - ".github/workflows/ci-web-demo.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-web-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-web-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            web_demo/requirements.txt
+            python_reconstruction/requirements.txt
+
+      - name: Install Web Demo + test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r web_demo/requirements.txt -r python_reconstruction/requirements.txt pytest
+
+      - name: Run Web Demo & cross-service contract tests
+        env:
+          DRUSHYA_ENABLE_SEMANTICS: "0"
+        run: pytest web_demo/tests -v
+
+  docker-web-demo:
+    needs: test-web-demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Web Demo Docker image build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web_demo
+          file: ./web_demo/Dockerfile
+          push: false
+          cache-from: type=gha,scope=drushya-web
+          cache-to: type=gha,mode=max,scope=drushya-web

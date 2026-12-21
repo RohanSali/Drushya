@@ -1,0 +1,68 @@
+name: CI - Drushya Core
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "python_reconstruction/**"
+      - "pytest.ini"
+      - ".github/workflows/ci-core.yml"
+  pull_request:
+    paths:
+      - "python_reconstruction/**"
+      - "pytest.ini"
+      - ".github/workflows/ci-core.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: python_reconstruction/requirements.txt
+
+      - name: Install Drushya Core dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r python_reconstruction/requirements.txt pytest httpx
+
+      - name: Run Drushya Core unit tests
+        env:
+          DRUSHYA_ENABLE_SEMANTICS: "0"
+        run: pytest python_reconstruction/tests/unit -v
+
+      - name: Validate Docker Compose manifests
+        run: |
+          GHCR_IMAGE_PREFIX=ghcr.io/example IMAGE_TAG=ci \
+            docker compose -f compose.production.yaml config --quiet
+          docker compose -f docker-compose.yml config --quiet
+
+  docker-core:
+    needs: test-core
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Drushya Core Docker image build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./python_reconstruction
+          file: ./python_reconstruction/Dockerfile
+          push: false
+          cache-from: type=gha,scope=drushya-core
+          cache-to: type=gha,mode=max,scope=drushya-core

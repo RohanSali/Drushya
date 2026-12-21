@@ -1,0 +1,15 @@
+# Local env, tests & runtime caches
+.env
+.env.*
+!.env.example
+.gitignore
+__pycache__/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+tests/
+models/*.onnx
+models/*.pt
+models/*.pth
+logs/
+*.log

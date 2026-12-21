@@ -17,9 +17,11 @@ def _encode_cloud(
 
     total = len(points)
     if total > max_points:
-        step = max(1, total // max_points)
-        pts = points[::step][:max_points]
-        cols = colors[::step][:max_points] if colors is not None else None
+        # Uniform random sampling eliminates row-major scanline moire stripes
+        rng = np.random.default_rng(0)
+        idx = rng.choice(total, size=max_points, replace=False)
+        pts = points[idx]
+        cols = colors[idx] if colors is not None else None
     else:
         pts = points
         cols = colors

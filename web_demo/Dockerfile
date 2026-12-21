@@ -19,4 +19,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 EXPOSE 8000
 
+HEALTHCHECK --interval=15s --timeout=6s --start-period=20s --retries=6 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/status', timeout=5)"
+
 CMD ["python", "web_demo/run.py"]

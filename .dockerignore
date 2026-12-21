@@ -1,0 +1,34 @@
+# Non-containerized repository directories
+deploy/
+docs/
+simulation/
+.git/
+.github/
+.vscode/
+.idea/
+
+# Local secrets & environments
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+env/
+
+# Python caches, test artifacts & logs
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+logs/
+tmp/
+temp/
+
+# Large locally downloaded weights
+**/*.pt
+**/*.pth
+**/*.onnx

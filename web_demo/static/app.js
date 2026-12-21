@@ -80,13 +80,21 @@ function renderPointCloud(vp, cloud) {
 
   const pos = decodeBase64ToTypedArray(cloud.positions_b64, Float32Array);
   const colU8 = decodeBase64ToTypedArray(cloud.colors_b64, Uint8Array);
+  // Convert sRGB uint8 vertex colors to linear space so Three.js r160 doesn't double-gamma wash them out
   const colF32 = new Float32Array(colU8.length);
-  for (let i = 0; i < colU8.length; i++) colF32[i] = colU8[i] / 255.0;
+  for (let i = 0; i < colU8.length; i++) {
+    const s = colU8[i] / 255.0;
+    colF32[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  }
 
   const geom = new THREE.BufferGeometry();
   geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geom.setAttribute("color", new THREE.BufferAttribute(colF32, 3));
-  const mat = new THREE.PointsMaterial({ size: 0.045, vertexColors: true });
+  const mat = new THREE.PointsMaterial({
+    size: 0.11,
+    sizeAttenuation: true,
+    vertexColors: true,
+  });
   vp.rootGroup.add(new THREE.Points(geom, mat));
 }
 

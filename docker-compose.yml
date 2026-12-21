@@ -4,6 +4,9 @@ services:
       context: ./python_reconstruction
       dockerfile: Dockerfile
     container_name: drushya-core
+    env_file:
+      - path: ./python_reconstruction/.env
+        required: false
     ports:
       - "8765:8765"   # Producer WebSocket ingest (Unity / any external client)
       - "8080:8080"   # Consumer HTTP API & WS /v1/stream
@@ -22,6 +25,9 @@ services:
       context: ./web_demo
       dockerfile: Dockerfile
     container_name: drushya-web
+    env_file:
+      - path: ./web_demo/.env
+        required: false
     ports:
       - "8000:8000"   # Live Monitor + Real-Data MiDaS Studio UI
     environment:
