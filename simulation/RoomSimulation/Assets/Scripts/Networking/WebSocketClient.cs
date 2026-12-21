@@ -20,6 +20,7 @@ public class WebSocketClient : MonoBehaviour
 
     private async void Start()
     {
+        serverUrl = EnvConfig.GetString("DRUSHYA_WS_URL", serverUrl);
         await Connect();
     }
 

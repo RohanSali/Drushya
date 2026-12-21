@@ -1,0 +1,24 @@
+# Unity generated directories
+RoomSimulation/Library/
+RoomSimulation/Temp/
+RoomSimulation/Obj/
+RoomSimulation/Build/
+RoomSimulation/Builds/
+RoomSimulation/Logs/
+RoomSimulation/UserSettings/
+RoomSimulation/MemoryCaptures/
+
+# Unity / Visual Studio project files
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+
+# Environment
+.env
+.env.*
+!.env.example

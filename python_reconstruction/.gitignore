@@ -1,5 +1,7 @@
-# Models & scene snapshots
+# Drushya Core model weights & runtime snapshots
 models/*.pt
+models/*.pth
+models/*.onnx
 data/scene_snapshots/
 
 # Python
@@ -23,8 +25,9 @@ htmlcov/
 .env.*
 !.env.example
 
-# Logs / Runtime
-*.log
+# Python caches & logs
+__pycache__/
+*.py[cod]
+.pytest_cache/
 logs/
-tmp/
-temp/
+*.log

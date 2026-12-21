@@ -48,6 +48,9 @@ public class CameraStreamer : MonoBehaviour
 
     private void Start()
     {
+        targetFPS = Mathf.Max(1, EnvConfig.GetInt("DRUSHYA_TARGET_FPS", targetFPS));
+        jpegQuality = Mathf.Clamp(EnvConfig.GetInt("DRUSHYA_JPEG_QUALITY", jpegQuality), 10, 100);
+
         if (targetCamera == null)
         {
             Debug.LogError("CameraStreamer: Target Camera is not assigned.");

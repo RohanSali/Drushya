@@ -1,0 +1,16 @@
+# MiDaS / depth model weights
+models/*.onnx
+models/*.pt
+models/*.pth
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Python caches & logs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+logs/
+*.log

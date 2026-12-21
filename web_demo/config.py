@@ -4,6 +4,21 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent
 
+
+def _load_dotenv(path: Path) -> None:
+    """Minimal .env loader (KEY=VALUE lines); real environment variables always win."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+_load_dotenv(_ROOT / ".env")
+
 WEB_DEMO_HOST = os.environ.get("WEB_DEMO_HOST", "0.0.0.0")
 WEB_DEMO_PORT = int(os.environ.get("WEB_DEMO_PORT", "8000"))
 
