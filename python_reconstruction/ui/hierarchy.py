@@ -19,6 +19,7 @@ from cameras.display import (
     _label,
     _panel_header,
 )
+from perception.config import complexity_mode_label
 from scene.model import SceneGraph, SceneNode
 
 ROW_H = 22
@@ -81,7 +82,7 @@ class HierarchyPanel:
         return int(self.width * 0.58)
 
     def _max_visible_rows(self) -> int:
-        avail_h = self.height - (HEADER_H + 10) - 24
+        avail_h = self.height - (HEADER_H + 10) - 32
         return max(1, avail_h // ROW_H)
 
     def render(
@@ -111,7 +112,7 @@ class HierarchyPanel:
 
         tree_w = self._tree_width()
         top_y = HEADER_H + 6
-        bottom_y = height - 24
+        bottom_y = height - 32
         cv2.line(panel, (tree_w, HEADER_H + 1), (tree_w, bottom_y), BORDER, 1)
 
         # Left pane: hierarchy tree
@@ -198,7 +199,9 @@ class HierarchyPanel:
         timings = st.get("timings", {})
         sem_on = st.get("semantic_enabled", False)
         sem_ms = st.get("semantic_ms", 0.0)
+        temp_val = int(st.get("complexity_temperature", 50))
         stat_lines = [
+            f"Complexity: {temp_val} ({complexity_mode_label(temp_val)})",
             f"Sync: {st.get('sync_id', 0)} ({'complete' if st.get('complete', False) else 'partial'})",
             f"Skew: {st.get('skew_ms') if st.get('skew_ms') is not None else '-'} ms",
             f"Perception: {st.get('perception_hz', 0.0):.1f} Hz ({timings.get('total_ms', 0.0):.1f} ms)",

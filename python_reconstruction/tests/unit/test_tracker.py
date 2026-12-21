@@ -53,29 +53,39 @@ def test_tentative_seen_once_never_gets_id():
 
 
 def test_hierarchical_agglomerative_grouping_multi_level():
-    # Two touching cubes (gap 0) + a third cube 0.30 m away + a far sphere 3.0 m away
-    # With levels=(0.06, 0.60):
-    #   Level 1 (0.06): c1 + c2 -> compound_object_0001
-    #   Level 2 (0.60): compound_object_0001 + c3 -> compound_object_0002
-    #   Far sphere stays separate under Scene
-    cfg = PerceptionConfig(track_confirm_hits=1, hierarchy_levels=(0.06, 0.60))
+    # 1. Two same-color touching cubes -> grouped into compound_object_0001
+    # 2. Two different-color touching cubes with NO shared instance -> stay SEPARATE!
+    # 3. Two different-color parts sharing the SAME semantic_instance -> grouped into compound_object!
+    # 4. Two same-color touching parts with DIFFERENT semantic_instances -> stay SEPARATE!
+    cfg = PerceptionConfig(track_confirm_hits=1, hierarchy_levels=(0.08,))
     tracker = SceneTracker(cfg)
 
-    c1 = _det("cube", center=(0.0, 0.2, 0.0), size=(0.4, 0.4, 0.4))
-    c2 = _det("cube", center=(0.0, 0.6, 0.0), size=(0.4, 0.4, 0.4))  # stacked on c1 (gap = 0)
-    c3 = _det("cube", center=(0.7, 0.2, 0.0), size=(0.4, 0.4, 0.4))  # 0.3 m gap from c1
-    s_far = _det("sphere", center=(3.5, 0.2, 0.0), size=(0.4, 0.4, 0.4))
+    # Pair A: same red color, stacked (gap=0)
+    a1 = _det("cube", center=(0.0, 0.2, 0.0), size=(0.4, 0.4, 0.4), color=(0.8, 0.2, 0.2))
+    a2 = _det("cube", center=(0.0, 0.6, 0.0), size=(0.4, 0.4, 0.4), color=(0.8, 0.2, 0.2))
+    # Pair B: touching, different colors (brown + purple), no shared semantic instance -> stay separate!
+    b1 = _det("cube", center=(2.0, 0.2, 0.0), size=(0.4, 0.4, 0.4), color=(0.6, 0.35, 0.2))
+    b2 = _det("cube", center=(2.0, 0.6, 0.0), size=(0.4, 0.4, 0.4), color=(0.75, 0.1, 0.75))
+    # Pair C: different colors (dark + light), SAME semantic_instance=7 -> reunited into compound_object!
+    c1 = _det("cube", center=(-2.0, 0.2, 0.0), size=(0.4, 0.4, 0.4), color=(0.1, 0.1, 0.1))
+    c1.semantic_instance = 7
+    c2 = _det("cylinder", center=(-2.0, 0.65, 0.0), size=(0.3, 0.4, 0.3), color=(0.9, 0.85, 0.2))
+    c2.semantic_instance = 7
+    # Pair D: same brown color, touching, DIFFERENT semantic_instances (10 vs 11) -> stay separate!
+    d1 = _det("cube", center=(0.0, 0.2, 2.5), size=(0.4, 0.4, 0.4), color=(0.6, 0.35, 0.2))
+    d1.semantic_instance = 10
+    d2 = _det("cylinder", center=(0.0, 0.6, 2.5), size=(0.2, 0.4, 0.2), color=(0.6, 0.35, 0.2))
+    d2.semantic_instance = 11
 
-    g1 = tracker.update(PerceptionResult([], [c1, c2, c3, s_far]))
+    g1 = tracker.update(PerceptionResult([], [a1, a2, b1, b2, c1, c2, d1, d2]))
     assert g1.root.id == "Scene"
-    assert len(g1.root.children) == 2  # 1 nested compound group + 1 far sphere
-    assert g1.depth() == 3             # Scene -> compound_0002 -> compound_0001 -> cube
-
-    grp = next(c for c in g1.root.children if c.kind == GROUP)
-    assert grp.label == COMPOUND_PREFIX
-    assert grp.id.startswith("compound_object_")
+    # Expected under Scene: Pair A (1 group) + Pair B (2 leaves) + Pair C (1 group) + Pair D (2 leaves) = 6
+    assert len(g1.root.children) == 6
+    groups = [c for c in g1.root.children if c.kind == GROUP]
+    assert len(groups) == 2
+    assert all(g.label == COMPOUND_PREFIX and g.id.startswith("compound_object_") for g in groups)
 
     # Next update preserves the exact same hierarchical group IDs
-    g2 = tracker.update(PerceptionResult([], [c1, c2, c3, s_far]))
-    grp2 = next(c for c in g2.root.children if c.kind == GROUP)
-    assert grp2.id == grp.id
+    g2 = tracker.update(PerceptionResult([], [a1, a2, b1, b2, c1, c2, d1, d2]))
+    groups2 = [c for c in g2.root.children if c.kind == GROUP]
+    assert {g.id for g in groups2} == {g.id for g in groups}

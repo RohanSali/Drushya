@@ -50,6 +50,11 @@ class LatestValue(Generic[T]):
         with self._lock:
             return self._value
 
+    def clear(self) -> None:
+        with self._lock:
+            self._value = None
+            self._version += 1
+
     def get_with_version(self) -> Tuple[Optional[T], int]:
         with self._lock:
             return self._value, self._version
@@ -87,6 +92,10 @@ class SemanticWorker(threading.Thread):
 
     def stop(self) -> None:
         self._stop.set()
+
+    def reset(self) -> None:
+        self._latest.clear()
+        self._last_ms = 0.0
 
     def latest(self, max_age: float = SEMANTIC_MAX_AGE_S) -> Optional[SemanticResult]:
         res = self._latest.get()
@@ -147,7 +156,11 @@ class PerceptionWorker(threading.Thread):
         super().__init__(name="PerceptionWorker", daemon=True)
         self._sync = synchronizer
         self._output = output_slot
-        self._cfg = cfg or PerceptionConfig()
+        self._base_cfg = cfg or PerceptionConfig()
+        self._cfg = PerceptionConfig.from_temperature(
+            self._base_cfg.complexity_temperature, base=self._base_cfg
+        )
+        self._cfg_lock = threading.Lock()
         self._mount_3d = bool(mount_3d_reconstruction)
         self._pipeline = ScenePerceptionPipeline(self._cfg) if self._mount_3d else None
         self._tracker = SceneTracker(self._cfg) if self._mount_3d else None
@@ -158,10 +171,34 @@ class PerceptionWorker(threading.Thread):
         self._ema_hz = 0.0
         self._carry_lock = threading.Lock()
         self._carry_frames: Dict[int, dict] = {}
+        self._reset_requested = threading.Event()
+        self._reprocess_requested = threading.Event()
+        self._last_fs_meta: Tuple[int, int, bool, Optional[float]] = (0, 0, False, None)
 
-    def reset_frames(self) -> None:
+    @property
+    def complexity_temperature(self) -> int:
+        with self._cfg_lock:
+            return int(self._cfg.complexity_temperature)
+
+    def set_complexity_temperature(self, temperature: int, reset_tracker: bool = True) -> int:
+        """Update scene complexity temperature (0..100) live and trigger re-perception."""
+        temp = int(max(0, min(100, round(temperature))))
+        new_cfg = PerceptionConfig.from_temperature(temp, base=self._base_cfg)
+        with self._cfg_lock:
+            changed = new_cfg.complexity_temperature != self._cfg.complexity_temperature
+            self._cfg = new_cfg
+        if changed or reset_tracker:
+            if reset_tracker:
+                self._reset_requested.set()
+            self._reprocess_requested.set()
+        return temp
+
+    def reset_session(self) -> None:
+        """Clear old fused cloud, 3D scene output, carry frames, and schedule tracker reset."""
         with self._carry_lock:
             self._carry_frames.clear()
+        self._output.clear()
+        self._reset_requested.set()
 
     def stop(self) -> None:
         self._stop.set()
@@ -174,21 +211,37 @@ class PerceptionWorker(threading.Thread):
         last_seq = 0
         last_run = 0.0
         while not self._stop.is_set():
-            fs = self._sync.wait_for_newer(last_seq, timeout=0.5)
-            if fs is None or self._stop.is_set():
-                continue
-
-            now = time.monotonic()
-            rem = self._min_period - (now - last_run)
-            if rem > 0:
-                self._stop.wait(rem)
+            fs = self._sync.wait_for_newer(last_seq, timeout=0.12)
+            reprocess_only = False
+            if fs is None:
                 if self._stop.is_set():
-                    break
-                newer = self._sync.latest()
-                if newer is not None and newer.seq > fs.seq:
-                    fs = newer
+                    continue
+                if self._reprocess_requested.is_set():
+                    with self._carry_lock:
+                        has_carry = bool(self._carry_frames)
+                    if not has_carry:
+                        self._reprocess_requested.clear()
+                        continue
+                    reprocess_only = True
+                else:
+                    continue
 
-            last_seq = fs.seq
+            if not reprocess_only and fs is not None:
+                now = time.monotonic()
+                rem = self._min_period - (now - last_run)
+                if rem > 0 and not self._reprocess_requested.is_set():
+                    self._stop.wait(rem)
+                    if self._stop.is_set():
+                        break
+                    newer = self._sync.latest()
+                    if newer is not None and newer.seq > fs.seq:
+                        fs = newer
+                last_seq = fs.seq
+                self._last_fs_meta = (fs.seq, fs.sync_id, fs.complete, fs.skew_ms)
+
+            self._reprocess_requested.clear()
+            cur_seq, cur_sync_id, cur_complete, cur_skew_ms = self._last_fs_meta
+
             t_start = time.monotonic()
             dt = t_start - last_run if last_run > 0 else 0.0
             last_run = t_start
@@ -197,9 +250,24 @@ class PerceptionWorker(threading.Thread):
                 self._ema_hz = inst_hz if self._ema_hz == 0.0 else (0.7 * self._ema_hz + 0.3 * inst_hz)
 
             try:
+                with self._cfg_lock:
+                    active_cfg = self._cfg
+                if self._pipeline is not None:
+                    self._pipeline.cfg = active_cfg
+                if self._tracker is not None:
+                    self._tracker.cfg = active_cfg
+
+                did_reset = False
+                if self._reset_requested.is_set():
+                    self._reset_requested.clear()
+                    if self._tracker is not None:
+                        self._tracker.reset()
+                        did_reset = True
+
                 meta_snap = dict(ws_server.camera_metadata)
                 with self._carry_lock:
-                    self._carry_frames.update(fs.frames)
+                    if fs is not None:
+                        self._carry_frames.update(fs.frames)
                     frames_to_fuse = dict(self._carry_frames)
                 t_f = time.perf_counter()
                 fused = fuse_frameset(
@@ -213,10 +281,10 @@ class PerceptionWorker(threading.Thread):
                 if not self._mount_3d or self._pipeline is None or self._tracker is None:
                     self._output.set(
                         PipelineOutput(
-                            seq=fs.seq,
-                            sync_id=fs.sync_id,
-                            complete=fs.complete,
-                            skew_ms=fs.skew_ms,
+                            seq=cur_seq,
+                            sync_id=cur_sync_id,
+                            complete=cur_complete,
+                            skew_ms=cur_skew_ms,
                             fused=fused,
                             scene=None,
                             timings={"fuse_ms": fuse_ms, "total_ms": fuse_ms},
@@ -233,7 +301,7 @@ class PerceptionWorker(threading.Thread):
                 )
                 res = self._pipeline.process(fused, semantic=sem)
                 t_tr = time.perf_counter()
-                scene = self._tracker.update(res)
+                scene = self._tracker.update(res, confirm_immediately=did_reset)
                 track_ms = (time.perf_counter() - t_tr) * 1000.0
 
                 timings = dict(res.timings)
@@ -243,10 +311,10 @@ class PerceptionWorker(threading.Thread):
 
                 self._output.set(
                     PipelineOutput(
-                        seq=fs.seq,
-                        sync_id=fs.sync_id,
-                        complete=fs.complete,
-                        skew_ms=fs.skew_ms,
+                        seq=cur_seq,
+                        sync_id=cur_sync_id,
+                        complete=cur_complete,
+                        skew_ms=cur_skew_ms,
                         fused=fused,
                         scene=scene,
                         timings=timings,
@@ -259,10 +327,10 @@ class PerceptionWorker(threading.Thread):
                 prev = self._output.get()
                 self._output.set(
                     PipelineOutput(
-                        seq=fs.seq,
-                        sync_id=fs.sync_id,
-                        complete=fs.complete,
-                        skew_ms=fs.skew_ms,
+                        seq=cur_seq,
+                        sync_id=cur_sync_id,
+                        complete=cur_complete,
+                        skew_ms=cur_skew_ms,
                         fused=prev.fused if prev else None,
                         scene=prev.scene if prev else None,
                         timings={},
@@ -314,9 +382,11 @@ class DrushyaRuntime:
         self.synchronizer.add_frame(frame)
 
     def on_connect(self) -> None:
-        """Reset sync and carry-forward frame buffers when Unity reconnects."""
+        """Clear old point cloud, 3D reconstruction, and sync state when Unity reconnects."""
         self.synchronizer.reset()
-        self._perception_worker.reset_frames()
+        self._perception_worker.reset_session()
+        if self._semantic_worker is not None:
+            self._semantic_worker.reset()
 
     def start(self) -> None:
         if self._semantic_worker is not None:
@@ -334,9 +404,20 @@ class DrushyaRuntime:
     def output(self) -> Optional[PipelineOutput]:
         return self._output.get()
 
+    @property
+    def complexity_temperature(self) -> int:
+        return self._perception_worker.complexity_temperature
+
+    def set_complexity_temperature(self, temperature: int, reset_tracker: bool = True) -> int:
+        """Adjust live scene complexity temperature (0..100) from the UI slider."""
+        return self._perception_worker.set_complexity_temperature(
+            temperature, reset_tracker=reset_tracker
+        )
+
     def stats(self) -> Dict[str, Any]:
         return {
             "reconstruction_mounted": self.mount_3d_reconstruction,
+            "complexity_temperature": self.complexity_temperature,
             "perception_hz": self._perception_worker.perception_hz,
             "semantic_enabled": self._semantic_worker is not None,
             "semantic_ms": self._semantic_worker.last_ms if self._semantic_worker else 0.0,

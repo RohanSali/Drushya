@@ -42,6 +42,7 @@ class _Track:
     is_surface: bool = False
     plane_key: Optional[Tuple[float, float, float, float]] = None
     semantic_votes: Dict[str, float] = field(default_factory=dict)
+    semantic_instance: Optional[int] = None
     children: List["_Track"] = field(default_factory=list)
 
 
@@ -79,6 +80,15 @@ class SceneTracker:
         self._version = 0
         self._last_graph: Optional[SceneGraph] = None
 
+    def reset(self) -> None:
+        """Clear all tracked objects, surfaces, hierarchy IDs, and allocator counters."""
+        self.allocator.reset()
+        self._surface_tracks.clear()
+        self._object_tracks.clear()
+        self._hier_group_ids.clear()
+        self._version = 0
+        self._last_graph = None
+
     def _allocate_id(self, track: _Track) -> str:
         prefix = COMPOUND_PREFIX if track.kind == GROUP else track.kind
         return self.allocator.next(prefix)
@@ -107,6 +117,7 @@ class SceneTracker:
             is_surface=bool(det.is_surface),
             plane_key=det.plane_key,
             semantic_votes=dict(det.semantic_votes),
+            semantic_instance=det.semantic_instance,
             children=children,
         )
         if auto_confirm or self.cfg.track_confirm_hits <= 1:
@@ -137,6 +148,7 @@ class SceneTracker:
         tr.hits += 1
         tr.misses = 0
         tr.plane_key = det.plane_key
+        tr.semantic_instance = det.semantic_instance
 
         # Decay and accumulate semantic hints (stored as metadata only; never overrides generic naming)
         for k in list(tr.semantic_votes.keys()):
@@ -172,15 +184,25 @@ class SceneTracker:
                     cost[i, j] = dist + mismatch
 
         row_ind, col_ind = linear_sum_assignment(cost)
+        matched_old = set()
         matched_new = set()
         new_children: List[_Track] = []
         for r, c in zip(row_ind, col_ind):
             if cost[r, c] < 1e5:
+                matched_old.add(r)
                 matched_new.add(c)
                 self._ema_update_track(old_children[r], det_children[c])
                 if parent.confirmed and not old_children[r].confirmed:
                     self._confirm_track(old_children[r])
                 new_children.append(old_children[r])
+
+        # Grace period for briefly occluded child parts so partial sync frames don't reset IDs
+        for i, oc in enumerate(old_children):
+            if i not in matched_old:
+                oc.misses += 1
+                oc.occluded = True
+                if oc.confirmed and oc.misses <= 3:
+                    new_children.append(oc)
 
         for j, dc in enumerate(det_children):
             if j not in matched_new:
@@ -262,6 +284,9 @@ class SceneTracker:
             for i, tr in enumerate(self._object_tracks):
                 gate = max(self.cfg.track_gate, 0.5 * float(np.max(tr.size)))
                 for j, det in enumerate(dets):
+                    # Keep structural consistency: never force a compound group onto a leaf or vice versa
+                    if (tr.kind == GROUP) != (det.kind == GROUP):
+                        continue
                     d_center = float(np.linalg.norm(tr.center - det.center))
                     if d_center > gate:
                         continue
@@ -290,7 +315,17 @@ class SceneTracker:
             if j not in matched_d:
                 surviving.append(self._new_track_from_det(det))
 
-        self._object_tracks = surviving
+        # Retire stale occluded tracks immediately if a newly active track replaced them at the same spot
+        active_confirmed = [t for t in surviving if t.confirmed and t.misses == 0]
+        cleaned: List[_Track] = []
+        for tr in surviving:
+            if tr.misses >= 2 and any(
+                (t is not tr) and float(np.linalg.norm(t.center - tr.center)) <= 0.30
+                for t in active_confirmed
+            ):
+                continue
+            cleaned.append(tr)
+        self._object_tracks = cleaned
 
     def _resolve_hier_group_id(self, member_sig: FrozenSet[str]) -> str:
         if member_sig in self._hier_group_ids:
@@ -346,15 +381,24 @@ class SceneTracker:
             parent_id=parent_id,
             rotation=tr.rotation.copy() if tr.rotation is not None else None,
             is_surface=bool(tr.is_surface),
+            semantic_instance=tr.semantic_instance,
             attributes=attrs,
         )
         if node.children:
             recompute_group_bounds(node)
         return node
 
-    def update(self, result: PerceptionResult) -> SceneGraph:
-        self._update_surfaces(result.surface_detections)
-        self._update_objects(result.object_detections)
+    def update(self, result: PerceptionResult, confirm_immediately: bool = False) -> SceneGraph:
+        prev_confirm = self.cfg.track_confirm_hits
+        if confirm_immediately:
+            self.cfg = copy.copy(self.cfg)
+            self.cfg.track_confirm_hits = 1
+        try:
+            self._update_surfaces(result.surface_detections)
+            self._update_objects(result.object_detections)
+        finally:
+            if confirm_immediately:
+                self.cfg.track_confirm_hits = prev_confirm
 
         surface_nodes = [
             self._track_to_node(st, ROOT_ID)
@@ -367,13 +411,14 @@ class SceneTracker:
             if ot.confirmed
         ]
 
-        # Agglomerative hierarchical grouping of non-surface objects into compound_object_xxxx
+        # Semantic + appearance-aware agglomerative hierarchical grouping
         if self.cfg.hierarchy_levels and len(object_nodes) >= 2:
             grouped_objects = build_hierarchy(
                 object_nodes,
                 levels=self.cfg.hierarchy_levels,
                 group_id_fn=self._resolve_hier_group_id,
                 parent_id=ROOT_ID,
+                color_delta_e=self.cfg.hierarchy_color_delta_e,
             )
         else:
             grouped_objects = object_nodes

@@ -103,3 +103,33 @@ def test_perspective_sparse_ground_plane_and_floating_cube_sides_only():
     assert not cube.children
     assert np.allclose(cube.center, [0.0, 1.0, 0.0], atol=0.04)
     assert np.allclose(cube.size, [1.0, 1.0, 1.0], atol=0.04)
+
+
+def test_complex_furnished_room_no_phantom_slabs_or_wall_stickers():
+    from tools.synthetic_scene import make_table, sample_cylinder
+
+    # Large 10m x 10m room with dining table, sofa, kitchen island, ottoman, and a flat wall poster
+    vps = (
+        np.array([-4.0, 2.2, -4.0], dtype=np.float32),
+        np.array([4.0, 2.2, -4.0], dtype=np.float32),
+        np.array([4.0, 2.2, 4.0], dtype=np.float32),
+        np.array([-4.0, 2.2, 4.0], dtype=np.float32),
+    )
+    pts, cols = compose(
+        make_room((10.0, 10.0), 3.0, spacing=0.03),
+        make_table(center_xz=(0.0, 0.0), top=(1.4, 0.08, 0.9), height=0.78, color=(0.65, 0.42, 0.25)),
+        sample_box((-2.8, 0.45, -1.5), (1.8, 0.90, 0.85), color=(0.35, 0.65, 0.58)),  # sofa
+        sample_box((2.5, 0.48, -1.8), (2.0, 0.96, 0.90), color=(0.82, 0.82, 0.84)),   # kitchen island
+        sample_cylinder((-3.2, 0.25, 0.2), 0.35, 0.50, color=(0.80, 0.65, 0.20)),     # ottoman
+        sample_box((0.0, 1.6, -4.96), (1.0, 0.7, 0.02), color=(0.2, 0.2, 0.25)),      # flat wall poster
+        rng=np.random.default_rng(77),
+        viewpoints=vps,
+    )
+    res = ScenePerceptionPipeline(PerceptionConfig()).process(_fused(pts, cols))
+    # Strictly 5 dominant surfaces (floor + 4 walls), zero phantom mid-room slabs!
+    assert len(res.surface_detections) == 5
+    # 4 real furniture objects (table, sofa, kitchen island, ottoman); wall poster dropped!
+    assert len(res.object_detections) == 4
+    groups = [d for d in res.object_detections if d.children]
+    assert len(groups) == 1
+    assert len(groups[0].children) == 5  # table top + 4 legs cleanly grouped!

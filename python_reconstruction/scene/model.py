@@ -74,6 +74,7 @@ class Detection:
     is_surface: bool = False
     plane_key: Optional[Tuple[float, float, float, float]] = None
     semantic_votes: Dict[str, float] = field(default_factory=dict)
+    semantic_instance: Optional[int] = None
 
 
 @dataclass
@@ -95,6 +96,7 @@ class SceneNode:
     parent_id: Optional[str] = None
     rotation: Optional[np.ndarray] = None
     is_surface: bool = False
+    semantic_instance: Optional[int] = None
     attributes: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

@@ -33,12 +33,15 @@ def _canonical_plane_key(normal: np.ndarray, offset: float) -> Tuple[float, floa
     return (float(n[0]), float(n[1]), float(n[2]), d)
 
 
-def _is_dense_contiguous_plane(u: np.ndarray, v: np.ndarray, span_u: float, span_v: float, cell: float = 0.25) -> bool:
+def _is_dense_contiguous_plane(
+    u: np.ndarray, v: np.ndarray, span_u: float, span_v: float, cell: float = 0.25
+) -> bool:
     """
     Validate that plane inliers form a real contiguous surface (even if perspective-sparse
-    far from cameras) rather than a phantom plane slicing through scattered objects.
+    far from cameras) rather than a phantom plane slicing through scattered furniture.
+    Requires >= 2 voxels per 25 cm coarse cell so isolated furniture edges cannot fake a plane.
     """
-    if len(u) < 10 or span_u < 1e-3 or span_v < 1e-3:
+    if len(u) < 20 or span_u < 1e-3 or span_v < 1e-3:
         return False
     u_min, v_min = float(u.min()), float(v.min())
     iu = np.floor((u - u_min) / cell).astype(np.int32)
@@ -48,20 +51,48 @@ def _is_dense_contiguous_plane(u: np.ndarray, v: np.ndarray, span_u: float, span
     if nu * nv > 400000:
         return False
 
-    grid = np.zeros((nu, nv), dtype=np.uint8)
-    grid[iu, iv] = 1
-    occ = int(grid.sum())
+    flat_idx = iu * nv + iv
+    cell_counts = np.bincount(flat_idx, minlength=nu * nv).reshape(nu, nv)
+    dense_grid = cell_counts >= 2
+    dense_occ = int(dense_grid.sum())
     expected_cells = max((span_u / cell) * (span_v / cell), 1.0)
-    coarse_fill = occ / expected_cells
-    if coarse_fill < 0.20:
+    dense_fill = dense_occ / expected_cells
+    if dense_fill < 0.22:
         return False
 
-    labeled, n_comp = nd_label(grid, structure=np.ones((3, 3), dtype=np.int32))
+    labeled, n_comp = nd_label(dense_grid, structure=np.ones((3, 3), dtype=np.int32))
     if n_comp == 0:
         return False
     comp_sizes = np.bincount(labeled.ravel())[1:]
-    largest_frac = int(comp_sizes.max()) / float(max(occ, 1))
-    return largest_frac >= 0.35
+    largest_frac = int(comp_sizes.max()) / float(max(dense_occ, 1))
+    return largest_frac >= 0.45
+
+
+def _is_duplicate_parallel_plane(candidate: Detection, existing: List[Detection]) -> bool:
+    """Reject near-duplicate parallel planes (e.g. window trim or backsplash 10-25 cm from a wall)."""
+    if candidate.plane_key is None:
+        return False
+    n1 = np.array(candidate.plane_key[:3], dtype=np.float64)
+    d1 = candidate.plane_key[3]
+    c_lo, c_hi = candidate.center - 0.5 * candidate.size, candidate.center + 0.5 * candidate.size
+    for ex in existing:
+        if ex.plane_key is None:
+            continue
+        n2 = np.array(ex.plane_key[:3], dtype=np.float64)
+        d2 = ex.plane_key[3]
+        dot_n = float(np.dot(n1, n2))
+        if abs(dot_n) < 0.985:
+            continue
+        perp_dist = abs(d1 - (d2 if dot_n >= 0 else -d2))
+        if perp_dist > 0.25:
+            continue
+        # Check if bounding boxes overlap along the plane
+        e_lo, e_hi = ex.center - 0.5 * ex.size, ex.center + 0.5 * ex.size
+        ov = np.maximum(0.0, np.minimum(c_hi, e_hi) - np.maximum(c_lo, e_lo))
+        # At least 2 axes overlap significantly (in-plane dimensions)
+        if int((ov > 0.30).sum()) >= 2:
+            return True
+    return False
 
 
 def _plane_detection_from_inliers(
@@ -233,8 +264,12 @@ def segment_dominant_planes(vox: Voxels, cfg: PerceptionConfig) -> SegmentationR
     horizontal_supports: List[Tuple[np.ndarray, np.ndarray, float]] = []
     rng = np.random.default_rng(42)
 
+    # Scale minimum plane support with total scene voxels so large scenes don't create
+    # phantom planes from small clusters of furniture points.
+    eff_min_voxels = max(cfg.plane_min_voxels, int(0.015 * m))
+
     for _ in range(cfg.max_planes * 2):
-        if len(surfaces) >= cfg.max_planes or len(remaining) < cfg.plane_min_voxels:
+        if len(surfaces) >= cfg.max_planes or len(remaining) < eff_min_voxels:
             break
 
         rem_pts = pts_all[remaining]
@@ -268,14 +303,14 @@ def segment_dominant_planes(vox: Voxels, cfg: PerceptionConfig) -> SegmentationR
         counts_h = (dists <= cfg.plane_inlier_dist).sum(axis=0)
         best_h = int(np.argmax(counts_h))
         est_inliers = int(counts_h[best_h]) * (n_rem / float(n_sub))
-        if est_inliers < cfg.plane_min_voxels * 0.5:
+        if est_inliers < eff_min_voxels * 0.5:
             break
 
         n_best = normals[best_h].astype(np.float64)
         d_best = float(offsets[best_h])
 
         inl_local = np.abs(rem_pts @ n_best - d_best) <= cfg.plane_inlier_dist
-        if int(inl_local.sum()) < cfg.plane_min_voxels:
+        if int(inl_local.sum()) < eff_min_voxels:
             break
 
         # Refine plane via PCA of inliers
@@ -290,7 +325,7 @@ def segment_dominant_planes(vox: Voxels, cfg: PerceptionConfig) -> SegmentationR
 
         inl_local = np.abs(rem_pts @ n_refit - d_refit) <= cfg.plane_inlier_dist
         inl_global = remaining[inl_local]
-        if len(inl_global) < cfg.plane_min_voxels:
+        if len(inl_global) < eff_min_voxels:
             remaining = remaining[~inl_local]
             continue
 
@@ -303,7 +338,7 @@ def segment_dominant_planes(vox: Voxels, cfg: PerceptionConfig) -> SegmentationR
         # Always remove tested plane from remaining search pool so RANSAC advances
         remaining = remaining[~inl_local]
 
-        if det is not None:
+        if det is not None and not _is_duplicate_parallel_plane(det, surfaces):
             surfaces.append(det)
             surface_mask[inl_global] = True
             if is_horiz:

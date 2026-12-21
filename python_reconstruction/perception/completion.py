@@ -87,21 +87,21 @@ def snap_to_support(
             det.completed = True
 
 
-def cube_prior(det: Detection) -> None:
+def cube_prior(det: Detection, max_thin: float = 0.08) -> None:
     """
-    If a box was seen from only one side (one horizontal dim < 0.03 m)
-    and the other two dims are within 20%, complete it as a cube.
+    If a compact standalone box was seen from only one side (one horizontal dim < max_thin)
+    and the other two dims are within 22% (0.15..1.0 m), complete its missing depth as a cube.
     """
     if det.children:
         for c in det.children:
-            cube_prior(c)
+            cube_prior(c, max_thin=max_thin)
         return
     if det.kind != "cube" or det.is_surface:
         return
     sx, sy, sz = float(det.size[0]), float(det.size[1]), float(det.size[2])
-    if sx < 0.03 and abs(sy - sz) / max(sy, sz, 1e-6) <= 0.20:
+    if sx < max_thin and 0.15 <= min(sy, sz) and max(sy, sz) <= 1.0 and abs(sy - sz) / max(sy, sz, 1e-6) <= 0.22:
         det.size[0] = 0.5 * (sy + sz)
         det.completed = True
-    elif sz < 0.03 and abs(sx - sy) / max(sx, sy, 1e-6) <= 0.20:
+    elif sz < max_thin and 0.15 <= min(sx, sy) and max(sx, sy) <= 1.0 and abs(sx - sy) / max(sx, sy, 1e-6) <= 0.22:
         det.size[2] = 0.5 * (sx + sy)
         det.completed = True

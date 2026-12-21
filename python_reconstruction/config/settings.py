@@ -25,6 +25,9 @@ _ROOT = Path(__file__).resolve().parent.parent
 # Mount/unmount the 3D scene reconstruction service:
 MOUNT_3D_RECONSTRUCTION = True
 
+# Scene complexity temperature (0 = simple primitive scenes, 50 = balanced tradeoff, 100 = dense complex rooms)
+COMPLEXITY_TEMPERATURE = 50
+
 PERCEPTION_MAX_HZ = 5.0
 
 # 1. Preprocessing
@@ -37,11 +40,11 @@ PLANE_MIN_VOXELS = 300           # minimum supporting voxels for a dominant surf
 MAX_PLANES = 10                  # maximum dominant surfaces extracted per frame
 PLANE_MIN_THICKNESS = 0.05       # thickness (m) given to a regenerated surface primitive
 
-# 3. Clustering: grid DBSCAN (density + colour aware) on the remaining voxels
+# 3. Clustering: grid DBSCAN (density + shadow-invariant colour aware)
 DBSCAN_MIN_PTS = 4               # neighbours (incl. self) needed to be a core voxel
-COLOR_MERGE_DELTA_E = 18.0       # max Lab distance between neighbouring voxels of one cluster
-OBJECT_MIN_VOXELS = 20           # clusters smaller than this are fine-granularity noise
-OBJECT_MIN_EXTENT = 0.08         # clusters whose largest extent is below this (m) are dropped
+COLOR_MERGE_DELTA_E = 26.0       # max shadow-invariant Lab distance between neighbouring voxels
+OBJECT_MIN_VOXELS = 22           # clusters smaller than this are fine-granularity noise
+OBJECT_MIN_EXTENT = 0.125        # clusters whose largest extent is below this (m) are dropped
 OBJECT_MAX_EXTENT = 6.0          # clusters larger than this (m) are ignored
 
 # 4. Object detection: part decomposition + primitive fitting
@@ -49,9 +52,9 @@ PART_VOXEL_SIZE = 0.02           # finer voxel used to decompose one object into
 PART_PLANE_MIN_SIDE = 0.20       # in-object planar slab must span at least this in both directions (m)
 PART_PLANE_MIN_FRACTION = 0.15   # ... and hold at least this fraction of the object's voxels
 PART_MAX_PLANES = 3              # max slabs peeled from one object
-PART_MIN_VOXELS = 6              # parts smaller than this are merged/dropped
-DECOMPOSE_RESIDUAL = 0.08        # normalised fit error above which a part is split further
-MAX_SPLIT_DEPTH = 2              # k-means split depth for poorly fitting parts
+PART_MIN_VOXELS = 12             # parts smaller than this are absorbed/dropped (prevents rim slivers)
+DECOMPOSE_RESIDUAL = 0.115       # normalised fit error above which a part is split further
+MAX_SPLIT_DEPTH = 1              # k-means split depth for poorly fitting parts (keeps forms clean)
 SUPPORT_SNAP_MAX = 0.15          # gap (m) closed between an object's bottom and the surface below
 
 # 5. Tracking
@@ -60,8 +63,9 @@ TRACK_MAX_MISSES = 15
 POSE_SMOOTHING = 0.35
 TRACK_GATE = 0.35
 
-# 6. Hierarchy: agglomerative (single-linkage) grouping thresholds, one per level (m gap)
-HIERARCHY_LEVELS = (0.06, 0.60)
+# 6. Hierarchy: semantic + appearance-aware agglomerative grouping
+HIERARCHY_LEVELS = (0.08,)       # contact/near-contact gap (m) for same-material parts
+HIERARCHY_COLOR_DELTA_E = 22.0   # max chroma Lab distance to group touching parts without shared mask
 
 # Optional 2D semantic hints (labels are stored as hints only, not used for naming yet)
 ENABLE_SEMANTICS = True

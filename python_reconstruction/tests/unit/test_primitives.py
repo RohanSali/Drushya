@@ -54,3 +54,17 @@ def test_cylinder_and_cone():
     assert fit_cone.kind == "cone"
     assert np.allclose(fit_cone.center, [0.4, 0.3, 0.7], atol=0.03)
     assert np.allclose(fit_cone.size, [0.5, 0.6, 0.5], atol=0.04)
+
+
+def test_open_top_noisy_cube_and_l_wall_never_misclassified_as_cylinder():
+    rng = np.random.default_rng(101)
+    # Floating cube viewed from horizontal cameras (4 side walls only, no top/bottom) + depth jitter
+    pts_walls, _, _ = sample_box((0.0, 1.0, 0.0), (1.0, 1.0, 1.0), skip_faces=("+y", "-y"))
+    pts_noisy = pts_walls + rng.normal(0.0, 0.008, size=pts_walls.shape).astype(np.float32)
+    fit = select_primitive(pts_noisy)
+    assert fit.kind == "cube", f"Expected cube for 4-wall cube, got {fit.kind}"
+
+    # Corner box (only 2 adjacent vertical faces + top) must stay cube, never giant cylinder
+    pts_corner, _, _ = sample_box((2.5, 0.15, -2.5), (0.30, 0.30, 0.30), skip_faces=("-x", "-z", "-y"))
+    fit_c = select_primitive(pts_corner)
+    assert fit_c.kind == "cube", f"Expected cube for corner box, got {fit_c.kind}"

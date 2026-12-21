@@ -128,3 +128,84 @@ def test_unmounted_3d_reconstruction_mode():
     dash = Dashboard(1280, 720)
     img = dash.compose({}, None, rt.stats())
     assert img.shape == (720, 1280, 3)
+
+
+def test_reconnect_clears_old_output_and_resets_tracker():
+    from app.runtime import DrushyaRuntime, PipelineOutput
+
+    rt = DrushyaRuntime(mount_3d_reconstruction=True)
+    rt._output.set(
+        PipelineOutput(seq=5, sync_id=5, complete=True, skew_ms=1.0, fused=None, scene=_sample_graph())
+    )
+    assert rt.output() is not None
+    rt.on_connect()
+    assert rt.output() is None
+    assert rt._perception_worker._reset_requested.is_set()
+
+
+def test_complexity_temperature_bar_ui_and_runtime_binding():
+    from app.runtime import DrushyaRuntime
+    from perception.config import PerceptionConfig, complexity_mode_label
+
+    # Verify config temperature profile monotonic behavior at 0, 50, 100
+    c0 = PerceptionConfig.from_temperature(0)
+    c50 = PerceptionConfig.from_temperature(50)
+    c100 = PerceptionConfig.from_temperature(100)
+    assert c0.complexity_temperature == 0 and complexity_mode_label(0) == "Simple"
+    assert c50.complexity_temperature == 50 and complexity_mode_label(50) == "Balanced"
+    assert c100.complexity_temperature == 100 and complexity_mode_label(100) == "Complex"
+    assert c0.semantic_cuts_enabled is False
+    assert c50.semantic_cuts_enabled is True and c100.semantic_cuts_enabled is True
+    assert c0.color_merge_delta_e > c50.color_merge_delta_e > c100.color_merge_delta_e
+    assert c0.voxel_size > c50.voxel_size > c100.voxel_size
+    assert c0.object_min_extent > c50.object_min_extent > c100.object_min_extent
+    assert c0.decompose_residual > c50.decompose_residual > c100.decompose_residual
+    assert (
+        c0.object_min_voxels * (c0.voxel_size ** 2)
+        > c50.object_min_voxels * (c50.voxel_size ** 2)
+        > c100.object_min_voxels * (c100.voxel_size ** 2)
+    )
+    assert c0.hollow_fill_threshold < c50.hollow_fill_threshold < c100.hollow_fill_threshold
+    assert c0.consolidate_gap > c50.consolidate_gap > c100.consolidate_gap
+
+    # Verify interactive slider mouse drag, double-click reset, keyboard shortcuts, and live runtime binding
+    rt = DrushyaRuntime(mount_3d_reconstruction=True)
+    dash = Dashboard(
+        1540,
+        800,
+        initial_temperature=rt.complexity_temperature,
+        on_temperature_change=rt.set_complexity_temperature,
+    )
+    assert dash.temperature == 50
+    x0, x1, cy, _ = dash._slider_geometry()
+
+    # Click left end -> 0
+    dash.on_mouse(cv2.EVENT_LBUTTONDOWN, x0, cy, 0, None)
+    dash.on_mouse(cv2.EVENT_LBUTTONUP, x0, cy, 0, None)
+    assert dash.temperature == 0
+    assert rt.complexity_temperature == 0
+
+    # Drag to right end -> 100
+    dash.on_mouse(cv2.EVENT_LBUTTONDOWN, x0, cy, 0, None)
+    dash.on_mouse(cv2.EVENT_MOUSEMOVE, x1, cy, 0, None)
+    dash.on_mouse(cv2.EVENT_LBUTTONUP, x1, cy, 0, None)
+    assert dash.temperature == 100
+    assert rt.complexity_temperature == 100
+
+    # Double-click resets to 50
+    dash.on_mouse(cv2.EVENT_LBUTTONDBLCLK, x1, cy, 0, None)
+    assert dash.temperature == 50
+    assert rt.complexity_temperature == 50
+
+    # Keyboard shortcuts: [ (-5), ] (+5), 5 (reset 50)
+    dash.on_key(ord("["), None)
+    assert dash.temperature == 45 and rt.complexity_temperature == 45
+    dash.on_key(ord("]"), None)
+    assert dash.temperature == 50 and rt.complexity_temperature == 50
+    dash.on_key(ord("]"), None)
+    dash.on_key(ord("5"), None)
+    assert dash.temperature == 50 and rt.complexity_temperature == 50
+
+    # Dashboard renders cleanly with the temperature bar visible
+    img = dash.compose({}, None, rt.stats())
+    assert img.shape == (800, 1540, 3)

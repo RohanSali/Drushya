@@ -31,7 +31,12 @@ async def main():
     runtime.start()
 
     window_name = "Drushya - Real-Time Monitor"
-    dashboard = Dashboard(DASHBOARD_WIDTH, DASHBOARD_HEIGHT)
+    dashboard = Dashboard(
+        DASHBOARD_WIDTH,
+        DASHBOARD_HEIGHT,
+        initial_temperature=runtime.complexity_temperature,
+        on_temperature_change=runtime.set_complexity_temperature,
+    )
     last_output = None
 
     fps_start = time.perf_counter()
@@ -42,7 +47,7 @@ async def main():
     camera_ids = ", ".join(str(camera_id) for camera_id in TARGET_CAMERA_IDS)
     print(f"Waiting for Unity cameras {camera_ids}...")
     print("3D panels: left-drag to orbit, wheel to zoom, right-drag to pan, double-click to reset.")
-    print("Hierarchy & tools: H hide/unhide selected | U unhide all | E expand all | C collapse all | L labels | S save JSON | Q/Esc exit")
+    print("Hierarchy & tools: H hide/unhide selected | U unhide all | E expand all | C collapse all | L labels | S save JSON | [ / ] complexity (-/+) | 5 reset complexity (50) | Q/Esc exit")
 
     def _mouse_cb(event, x, y, flags, _userdata):
         dashboard.on_mouse(event, x, y, flags, last_output)
