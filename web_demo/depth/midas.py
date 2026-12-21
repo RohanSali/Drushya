@@ -1,4 +1,5 @@
 """MiDaS monocular depth estimation calibrated to metric meters via user tracer points."""
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
@@ -6,10 +7,9 @@ import urllib.request
 import cv2
 import numpy as np
 
-from config.settings import FRAME_HEIGHT, FRAME_WIDTH, MAX_DEPTH, MIDAS_MODEL_PATH
-from utils.logging import get_logger
+from web_demo.config import FRAME_HEIGHT, FRAME_WIDTH, MAX_DEPTH, MIDAS_MODEL_PATH
 
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 # Official Intel ISL MiDaS v2.1 small ONNX export
 _MIDAS_ONNX_URL = (

@@ -105,3 +105,6 @@ target/
 coverage/
 htmlcov/
 *.prof
+
+# Downloaded depth weights
+*.onnx

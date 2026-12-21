@@ -1,13 +1,33 @@
 import os
 from pathlib import Path
 
-HOST = "localhost"
-PORT = 8765
 
-WEB_HOST = os.environ.get("DRUSHYA_WEB_HOST", "127.0.0.1")
-WEB_PORT = int(os.environ.get("DRUSHYA_WEB_PORT", "8000"))
-WS_HOST = os.environ.get("DRUSHYA_WS_HOST", HOST)
-WS_PORT = int(os.environ.get("DRUSHYA_WS_PORT", str(PORT)))
+def _load_dotenv(path: Path) -> None:
+    """Minimal .env loader (KEY=VALUE lines); real environment variables always win."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+_load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+# --- Drushya Core service endpoints -------------------------------------------
+# Producer ingest (Unity / any client streaming camera_metadata + DRS2 packets)
+HOST = os.environ.get("DRUSHYA_INGEST_HOST", "0.0.0.0")
+PORT = int(os.environ.get("DRUSHYA_INGEST_PORT", "8765"))
+WS_HOST = HOST
+WS_PORT = PORT
+
+# Consumer API (status, config, single-shot reconstruction, output stream)
+API_HOST = os.environ.get("DRUSHYA_API_HOST", "0.0.0.0")
+API_PORT = int(os.environ.get("DRUSHYA_API_PORT", "8080"))
+STREAM_MAX_HZ = float(os.environ.get("DRUSHYA_STREAM_MAX_HZ", "5.0"))
+STREAM_MAX_CLOUD_POINTS = int(os.environ.get("DRUSHYA_STREAM_MAX_CLOUD_POINTS", "25000"))
 
 NUM_CAMERAS = 4
 TARGET_CAMERA_IDS = [0, 1, 2, 3]
@@ -74,14 +94,12 @@ HIERARCHY_LEVELS = (0.08,)       # contact/near-contact gap (m) for same-materia
 HIERARCHY_COLOR_DELTA_E = 22.0   # max chroma Lab distance to group touching parts without shared mask
 
 # Optional 2D semantic hints (labels are stored as hints only, not used for naming yet)
-ENABLE_SEMANTICS = True
+ENABLE_SEMANTICS = os.environ.get("DRUSHYA_ENABLE_SEMANTICS", "1") not in ("0", "false", "False")
 SEMANTIC_MODEL_PATH = str(_ROOT / "models" / "yolo11n-seg.pt")
 SEMANTIC_CONF = 0.35
 SEMANTIC_IMGSZ = 640
 SEMANTIC_MAX_HZ = 1.0
 SEMANTIC_MAX_AGE_S = 1.5
-
-MIDAS_MODEL_PATH = str(_ROOT / "models" / "midas_v21_small_256.onnx")
 
 SYNC_MAX_WAIT_S = 0.50
 SYNC_MAX_PENDING = 16

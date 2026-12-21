@@ -1,0 +1,8 @@
+opencv-python-headless
+numpy
+scipy
+websockets>=15.0,<16.0
+fastapi
+uvicorn[standard]
+python-multipart
+pytest

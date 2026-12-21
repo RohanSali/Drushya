@@ -1,0 +1,23 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgl1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . /app
+
+ENV PYTHONUNBUFFERED=1 \
+    DRUSHYA_INGEST_HOST=0.0.0.0 \
+    DRUSHYA_INGEST_PORT=8765 \
+    DRUSHYA_API_HOST=0.0.0.0 \
+    DRUSHYA_API_PORT=8080 \
+    DRUSHYA_ENABLE_SEMANTICS=0
+
+EXPOSE 8765 8080
+
+CMD ["python", "service.py"]

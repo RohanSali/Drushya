@@ -1,0 +1,40 @@
+services:
+  drushya-core:
+    build:
+      context: ./python_reconstruction
+      dockerfile: Dockerfile
+    container_name: drushya-core
+    ports:
+      - "8765:8765"   # Producer WebSocket ingest (Unity / any external client)
+      - "8080:8080"   # Consumer HTTP API & WS /v1/stream
+    environment:
+      DRUSHYA_INGEST_HOST: 0.0.0.0
+      DRUSHYA_INGEST_PORT: "8765"
+      DRUSHYA_API_HOST: 0.0.0.0
+      DRUSHYA_API_PORT: "8080"
+      DRUSHYA_ENABLE_SEMANTICS: "0"
+    networks:
+      - drushya-net
+    restart: unless-stopped
+
+  drushya-web:
+    build:
+      context: ./web_demo
+      dockerfile: Dockerfile
+    container_name: drushya-web
+    ports:
+      - "8000:8000"   # Live Monitor + Real-Data MiDaS Studio UI
+    environment:
+      WEB_DEMO_HOST: 0.0.0.0
+      WEB_DEMO_PORT: "8000"
+      DRUSHYA_CORE_HTTP_URL: http://drushya-core:8080
+      DRUSHYA_CORE_WS_URL: ws://drushya-core:8080
+    depends_on:
+      - drushya-core
+    networks:
+      - drushya-net
+    restart: unless-stopped
+
+networks:
+  drushya-net:
+    driver: bridge

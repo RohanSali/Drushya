@@ -5,7 +5,7 @@ from typing import Dict, List, Sequence, Tuple
 import cv2
 import numpy as np
 
-from config.settings import FRAME_HEIGHT, FRAME_WIDTH, JPEG_QUALITY
+from web_demo.config import FRAME_HEIGHT, FRAME_WIDTH, JPEG_QUALITY
 
 _MAGIC_V2 = b"DRS2"
 
