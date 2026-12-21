@@ -86,12 +86,12 @@ class SemanticWorker(threading.Thread):
         self._sync = synchronizer
         self._segmenter = segmenter
         self._min_period = 1.0 / max(float(max_hz), 0.1)
-        self._stop = threading.Event()
+        self._stop_event = threading.Event()
         self._latest: LatestValue[SemanticResult] = LatestValue()
         self._last_ms = 0.0
 
     def stop(self) -> None:
-        self._stop.set()
+        self._stop_event.set()
 
     def reset(self) -> None:
         self._latest.clear()
@@ -112,16 +112,16 @@ class SemanticWorker(threading.Thread):
     def run(self) -> None:
         last_seq = 0
         last_run = 0.0
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             fs = self._sync.wait_for_newer(last_seq, timeout=0.5)
-            if fs is None or self._stop.is_set():
+            if fs is None or self._stop_event.is_set():
                 continue
 
             now = time.monotonic()
             rem = self._min_period - (now - last_run)
             if rem > 0:
-                self._stop.wait(rem)
-                if self._stop.is_set():
+                self._stop_event.wait(rem)
+                if self._stop_event.is_set():
                     break
                 newer = self._sync.latest()
                 if newer is not None and newer.seq > fs.seq:
@@ -166,7 +166,7 @@ class PerceptionWorker(threading.Thread):
         self._tracker = SceneTracker(self._cfg) if self._mount_3d else None
         self._semantic_worker = semantic_worker if self._mount_3d else None
         self._min_period = 1.0 / max(float(max_hz), 0.1)
-        self._stop = threading.Event()
+        self._stop_event = threading.Event()
         self._hz = 0.0
         self._ema_hz = 0.0
         self._carry_lock = threading.Lock()
@@ -201,7 +201,7 @@ class PerceptionWorker(threading.Thread):
         self._reset_requested.set()
 
     def stop(self) -> None:
-        self._stop.set()
+        self._stop_event.set()
 
     @property
     def perception_hz(self) -> float:
@@ -210,11 +210,11 @@ class PerceptionWorker(threading.Thread):
     def run(self) -> None:
         last_seq = 0
         last_run = 0.0
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             fs = self._sync.wait_for_newer(last_seq, timeout=0.12)
             reprocess_only = False
             if fs is None:
-                if self._stop.is_set():
+                if self._stop_event.is_set():
                     continue
                 if self._reprocess_requested.is_set():
                     with self._carry_lock:
@@ -230,8 +230,8 @@ class PerceptionWorker(threading.Thread):
                 now = time.monotonic()
                 rem = self._min_period - (now - last_run)
                 if rem > 0 and not self._reprocess_requested.is_set():
-                    self._stop.wait(rem)
-                    if self._stop.is_set():
+                    self._stop_event.wait(rem)
+                    if self._stop_event.is_set():
                         break
                     newer = self._sync.latest()
                     if newer is not None and newer.seq > fs.seq:
