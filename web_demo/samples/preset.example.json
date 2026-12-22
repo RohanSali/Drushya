@@ -1,0 +1,33 @@
+{
+  "radius_m": 3.0,
+  "height_m": 1.5,
+  "target_y": 0.5,
+  "mobile_profile": "mobile_1x_standard",
+  "max_depth_m": 10.0,
+  "cameras": [
+    {
+      "camera_id": 0,
+      "tracers": [
+        { "u": 320, "v": 240, "distance_m": 3.0 }
+      ]
+    },
+    {
+      "camera_id": 1,
+      "tracers": [
+        { "u": 320, "v": 240, "distance_m": 3.0 }
+      ]
+    },
+    {
+      "camera_id": 2,
+      "tracers": [
+        { "u": 320, "v": 240, "distance_m": 3.0 }
+      ]
+    },
+    {
+      "camera_id": 3,
+      "tracers": [
+        { "u": 320, "v": 240, "distance_m": 3.0 }
+      ]
+    }
+  ]
+}

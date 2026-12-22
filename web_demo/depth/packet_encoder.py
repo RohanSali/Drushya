@@ -1,42 +1,153 @@
-"""Unity-compatible camera_metadata JSON and DRS2 binary RGB-D packet encoder."""
+"""Unity-compatible camera_metadata JSON, mobile optics calculator, and DRS2 RGB-D packet encoder."""
 import math
 import struct
-from typing import Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
 from web_demo.config import FRAME_HEIGHT, FRAME_WIDTH, JPEG_QUALITY
 
 _MAGIC_V2 = b"DRS2"
+_FULL_FRAME_DIAG_MM = math.hypot(36.0, 24.0)  # 43.2666 mm (35mm full-frame sensor diagonal)
+
+# Generic smartphone camera lens profiles (35mm-equivalent focal length on native 4:3 sensor)
+MOBILE_CAMERA_PROFILES: Dict[str, Dict[str, Any]] = {
+    "mobile_1x_standard": {
+        "id": "mobile_1x_standard",
+        "label": "Smartphone 1x Main (26mm equiv)",
+        "focal_equiv_35mm": 26.0,
+        "sensor_aspect": "4:3",
+    },
+    "mobile_1x_wide": {
+        "id": "mobile_1x_wide",
+        "label": "Smartphone 1x Wide (24mm equiv)",
+        "focal_equiv_35mm": 24.0,
+        "sensor_aspect": "4:3",
+    },
+    "mobile_ultrawide": {
+        "id": "mobile_ultrawide",
+        "label": "Smartphone 0.5x Ultra-Wide (13mm equiv)",
+        "focal_equiv_35mm": 13.0,
+        "sensor_aspect": "4:3",
+    },
+    "mobile_tele_2x": {
+        "id": "mobile_tele_2x",
+        "label": "Smartphone 2x Telephoto (52mm equiv)",
+        "focal_equiv_35mm": 52.0,
+        "sensor_aspect": "4:3",
+    },
+}
 
 
-def _unity_basis_from_yaw_pitch(
+def compute_mobile_camera_metrics(
+    focal_equiv_35mm: float = 26.0,
+    width: int = FRAME_WIDTH,
+    height: int = FRAME_HEIGHT,
+    vfov_deg: Optional[float] = None,
+) -> Dict[str, float]:
+    """
+    Compute camera optical metrics (vFOV, hFOV, dFOV, fx, fy, cx, cy, 35mm-equiv focal length)
+    for a generic mobile camera sensor at resolution `(width, height)`.
+    """
+    w = float(max(int(width), 1))
+    h = float(max(int(height), 1))
+    diag_px = math.hypot(w, h)
+
+    if vfov_deg is None:
+        f_eq = float(np.clip(focal_equiv_35mm, 8.0, 200.0))
+        tan_half_d = (_FULL_FRAME_DIAG_MM * 0.5) / f_eq
+        tan_half_v = tan_half_d * (h / diag_px)
+        tan_half_h = tan_half_d * (w / diag_px)
+        vfov = 2.0 * math.degrees(math.atan(tan_half_v))
+        hfov = 2.0 * math.degrees(math.atan(tan_half_h))
+        dfov = 2.0 * math.degrees(math.atan(tan_half_d))
+    else:
+        vfov = float(np.clip(vfov_deg, 15.0, 140.0))
+        tan_half_v = math.tan(math.radians(vfov) * 0.5)
+        tan_half_h = tan_half_v * (w / h)
+        tan_half_d = math.hypot(tan_half_h, tan_half_v)
+        hfov = 2.0 * math.degrees(math.atan(tan_half_h))
+        dfov = 2.0 * math.degrees(math.atan(tan_half_d))
+        f_eq = (_FULL_FRAME_DIAG_MM * 0.5) / max(tan_half_d, 1e-6)
+
+    fy = (h * 0.5) / max(math.tan(math.radians(vfov) * 0.5), 1e-6)
+    fx = fy  # Square pixels
+    return {
+        "width": int(w),
+        "height": int(h),
+        "focal_equiv_35mm": round(f_eq, 1),
+        "vfov_deg": round(vfov, 2),
+        "hfov_deg": round(hfov, 2),
+        "dfov_deg": round(dfov, 2),
+        "fx": round(fx, 2),
+        "fy": round(fy, 2),
+        "cx": round(w * 0.5, 2),
+        "cy": round(h * 0.5, 2),
+    }
+
+
+def compute_look_at_angles(
+    position: Sequence[float],
+    target: Sequence[float] = (0.0, 0.5, 0.0),
+) -> Dict[str, float]:
+    """
+    Compute yaw_deg, pitch_deg, and metric distances for a camera at `position`
+    aimed at `target` in Right-Handed world space (meters; +X East/Right, +Y Up, +Z Front/South).
+    - yaw_deg = 0 looks toward -Z (North), 90 toward +X (East), 180 toward +Z (South), 270 toward -X (West).
+    - positive pitch_deg tilts camera downward (-Y).
+    """
+    dx = float(target[0]) - float(position[0])
+    dy = float(target[1]) - float(position[1])
+    dz = float(target[2]) - float(position[2])
+    horiz = math.hypot(dx, dz)
+    dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+    yaw_deg = math.degrees(math.atan2(dx, -dz)) % 360.0 if horiz > 1e-9 else 0.0
+    pitch_deg = math.degrees(math.atan2(-dy, max(horiz, 1e-9)))
+    return {
+        "yaw_deg": round(yaw_deg, 2),
+        "pitch_deg": round(pitch_deg, 2),
+        "distance_m": round(dist, 3),
+        "horizontal_dist_m": round(horiz, 3),
+    }
+
+
+def world_basis_from_yaw_pitch(
     yaw_deg: float,
     pitch_deg: float = 0.0,
+    roll_deg: float = 0.0,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Build orthonormal (right, up, forward) vectors in Unity's left-handed world space
-    (+X right, +Y up, +Z forward).
-    - yaw_deg = 0 looks toward +Z (North), 90 toward +X (East), 180 toward -Z (South), 270 toward -X (West).
+    Build orthonormal (right, up, forward) vectors in Right-Handed world space
+    (+X East/Right, +Y Up, +Z Front/South — matching Three.js & Open3D).
+    - yaw_deg = 0 looks toward -Z (North), 90 toward +X (East), 180 toward +Z (South), 270 toward -X (West).
     - positive pitch_deg tilts camera downward (-Y).
+    - roll_deg rotates the camera around its optical axis (`forward`).
     """
     yaw = math.radians(float(yaw_deg))
     pitch = math.radians(float(np.clip(pitch_deg, -85.0, 85.0)))
     cy, sy = math.cos(yaw), math.sin(yaw)
     cp, sp = math.cos(pitch), math.sin(pitch)
 
-    forward = np.array([sy * cp, -sp, cy * cp], dtype=np.float64)
+    forward = np.array([sy * cp, -sp, -cy * cp], dtype=np.float64)
     forward /= max(float(np.linalg.norm(forward)), 1e-9)
 
     world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
-    right = np.cross(world_up, forward)
+    right = np.cross(forward, world_up)
     if float(np.linalg.norm(right)) < 1e-6:
         right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
     else:
         right /= float(np.linalg.norm(right))
 
-    up = np.cross(forward, right)
+    up = np.cross(right, forward)
     up /= max(float(np.linalg.norm(up)), 1e-9)
+
+    if abs(float(roll_deg)) > 1e-6:
+        rr = math.radians(float(np.clip(roll_deg, -45.0, 45.0)))
+        cr, sr = math.cos(rr), math.sin(rr)
+        right_r = cr * right + sr * up
+        up_r = -sr * right + cr * up
+        right = right_r / max(float(np.linalg.norm(right_r)), 1e-9)
+        up = up_r / max(float(np.linalg.norm(up_r)), 1e-9)
     return right, up, forward
 
 
@@ -44,63 +155,110 @@ def _vec3_dict(vec: Sequence[float]) -> Dict[str, float]:
     return {"x": float(vec[0]), "y": float(vec[1]), "z": float(vec[2])}
 
 
+def _rh_to_unity_vec3(vec: Sequence[float]) -> Dict[str, float]:
+    """Convert a Right-Handed world vector (x, y, z) to Unity Left-Handed (x, y, -z)."""
+    return {"x": float(vec[0]), "y": float(vec[1]), "z": -float(vec[2])}
+
+
 def build_camera_metadata_dict(
     camera_id: int,
     position: Sequence[float],
     yaw_deg: float,
     pitch_deg: float = 0.0,
-    fov: float = 60.0,
+    fov: float = 53.06,
     width: int = FRAME_WIDTH,
     height: int = FRAME_HEIGHT,
-) -> Dict[str, object]:
-    """Build a camera_metadata JSON-serializable dict matching Unity's CameraStreamer format."""
-    right, up, forward = _unity_basis_from_yaw_pitch(yaw_deg, pitch_deg)
+    roll_deg: float = 0.0,
+) -> Dict[str, Any]:
+    """
+    Build a Unity-compatible `camera_metadata` JSON dict from Right-Handed world
+    pose `(position, yaw_deg, pitch_deg, roll_deg)` in meters.
+
+    Drushya Core's `camera_points_to_world` negates Z to convert Unity LH -> Open3D/Three.js RH,
+    so negating Z here ensures every reconstructed point lands at the exact Right-Handed
+    world coordinates displayed in the 3D Point Cloud viewport.
+    """
+    right_rh, up_rh, forward_rh = world_basis_from_yaw_pitch(yaw_deg, pitch_deg, roll_deg)
     return {
         "type": "camera_metadata",
         "camera_id": int(camera_id),
         "width": int(width),
         "height": int(height),
         "fov": float(fov),
-        "position": _vec3_dict(position),
-        "right": _vec3_dict(right),
-        "up": _vec3_dict(up),
-        "forward": _vec3_dict(forward),
+        "position": _rh_to_unity_vec3(position),
+        "right": _rh_to_unity_vec3(right_rh),
+        "up": _rh_to_unity_vec3(up_rh),
+        "forward": _rh_to_unity_vec3(forward_rh),
     }
 
 
 def default_four_camera_presets(
     preset: str = "inward_ring",
-    radius: float = 3.5,
-    height: float = 1.6,
-    fov: float = 60.0,
-) -> List[Dict[str, float]]:
+    radius: float = 3.0,
+    height: float = 1.5,
+    fov: Optional[float] = None,
+    target_y: float = 0.5,
+    focal_equiv_35mm: float = 26.0,
+) -> List[Dict[str, Any]]:
     """
-    Return 4 default camera pose configs (position + yaw_deg + pitch_deg + fov)
-    for real-world multi-view 4-image reconstruction.
+    Return 4 default camera poses (in Right-Handed world meters, Y-up) surrounding
+    the main object/scene at `(0, 0, 0)` and aimed at `(0, target_y, 0)`:
+      - Default radius = 3.0 m in all 4 cardinal directions (Front, Left, Back, Right)
+      - Default height = 1.5 m
+      - Default target = (0.0, 0.5, 0.0) m (looking slightly higher than floor origin)
+      - Default FOV computed from generic 26mm-equiv mobile 1x camera (~53.06 deg vFOV)
     """
     r = float(max(0.5, radius))
     h = float(max(0.2, height))
-    f = float(np.clip(fov, 20.0, 120.0))
+    ty = float(target_y)
+    target = (0.0, ty, 0.0)
+    optics = compute_mobile_camera_metrics(
+        focal_equiv_35mm=focal_equiv_35mm,
+        width=FRAME_WIDTH,
+        height=FRAME_HEIGHT,
+        vfov_deg=fov,
+    )
+    vfov = optics["vfov_deg"]
 
     if preset == "room_corners":
         c = r / math.sqrt(2.0)
-        pitch = math.degrees(math.atan2(max(h - 0.8, 0.0), r))
-        # 4 corners looking inward toward origin (0, 0.8, 0)
-        return [
-            {"camera_id": 0, "name": "Corner NW", "x": -c, "y": h, "z": c, "yaw_deg": 135.0, "pitch_deg": pitch, "fov": f},
-            {"camera_id": 1, "name": "Corner NE", "x": c, "y": h, "z": c, "yaw_deg": -135.0, "pitch_deg": pitch, "fov": f},
-            {"camera_id": 2, "name": "Corner SE", "x": c, "y": h, "z": -c, "yaw_deg": -45.0, "pitch_deg": pitch, "fov": f},
-            {"camera_id": 3, "name": "Corner SW", "x": -c, "y": h, "z": -c, "yaw_deg": 45.0, "pitch_deg": pitch, "fov": f},
+        positions = [
+            (0, "Cam 0 (SW -> NE)", (-c, h, c)),
+            (1, "Cam 1 (NW -> SE)", (-c, h, -c)),
+            (2, "Cam 2 (NE -> SW)", (c, h, -c)),
+            (3, "Cam 3 (SE -> NW)", (c, h, c)),
+        ]
+    else:
+        # Canonical 4-Cam Ring around (0, 0, 0): clockwise walk Front -> Left -> Back -> Right
+        positions = [
+            (0, "Cam 0 (Front / +Z)", (0.0, h, r)),
+            (1, "Cam 1 (Left / -X)", (-r, h, 0.0)),
+            (2, "Cam 2 (Back / -Z)", (0.0, h, -r)),
+            (3, "Cam 3 (Right / +X)", (r, h, 0.0)),
         ]
 
-    # Default "inward_ring": 4 cardinal cameras facing the scene center
-    pitch = math.degrees(math.atan2(max(h - 0.8, 0.0), r)) * 0.5
-    return [
-        {"camera_id": 0, "name": "Camera 0 (South->North)", "x": 0.0, "y": h, "z": -r, "yaw_deg": 0.0, "pitch_deg": pitch, "fov": f},
-        {"camera_id": 1, "name": "Camera 1 (West->East)", "x": -r, "y": h, "z": 0.0, "yaw_deg": 90.0, "pitch_deg": pitch, "fov": f},
-        {"camera_id": 2, "name": "Camera 2 (North->South)", "x": 0.0, "y": h, "z": r, "yaw_deg": 180.0, "pitch_deg": pitch, "fov": f},
-        {"camera_id": 3, "name": "Camera 3 (East->West)", "x": r, "y": h, "z": 0.0, "yaw_deg": 270.0, "pitch_deg": pitch, "fov": f},
-    ]
+    cams: List[Dict[str, Any]] = []
+    for cam_id, name, pos in positions:
+        aim = compute_look_at_angles(pos, target)
+        cams.append(
+            {
+                "camera_id": cam_id,
+                "name": name,
+                "x": round(pos[0], 3),
+                "y": round(pos[1], 3),
+                "z": round(pos[2], 3),
+                "yaw_deg": aim["yaw_deg"],
+                "pitch_deg": aim["pitch_deg"],
+                "fov": vfov,
+                "hfov_deg": optics["hfov_deg"],
+                "focal_equiv_35mm": optics["focal_equiv_35mm"],
+                "fx": optics["fx"],
+                "fy": optics["fy"],
+                "target": [0.0, round(ty, 3), 0.0],
+                "target_distance_m": aim["distance_m"],
+            }
+        )
+    return cams
 
 
 def encode_rgbd_packet_v2(

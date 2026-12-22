@@ -98,22 +98,53 @@
     <section id="tab-studio" class="tab-panel">
       <div class="studio-toolbar">
         <div class="toolbar-group">
-          <label>Preset
-            <select id="studio-preset">
-              <option value="inward_ring">Inward Ring (4-Cam N/E/S/W)</option>
-              <option value="room_corners">Room Corners (4-Cam Elevated)</option>
+          <label title="Choose Manual to upload your own photos, or pick a ready-made sample preset (locked parameters)">
+            Presets
+            <select id="studio-sample-preset">
+              <option value="manual">Manual (Custom Upload)</option>
             </select>
           </label>
-          <label>Radius (m) <input id="studio-radius" type="number" step="0.2" min="0.5" max="20" value="3.5" /></label>
-          <label>Height (m) <input id="studio-height" type="number" step="0.1" min="0.2" max="10" value="1.6" /></label>
-          <label>FOV (deg) <input id="studio-fov" type="number" step="1" min="20" max="120" value="60" /></label>
-          <button id="studio-apply-preset" class="btn-secondary">Apply Preset</button>
+          <span class="rig-title" title="4 cameras placed around the scene origin (0, 0, 0) in meters">4-Cam Ring (m)</span>
+          <label title="Horizontal distance of each camera from object center (0, 0, 0)">
+            Radius (m) <input id="studio-radius" type="number" step="0.1" min="0.5" max="20" value="3.0" />
+          </label>
+          <label title="Camera lens height above floor (Y=0)">
+            Height (m) <input id="studio-height" type="number" step="0.1" min="0.2" max="10" value="1.5" />
+          </label>
+          <label title="Look-at target height above floor (0, Y, 0) — 0.5m aims slightly above ground center">
+            Look-At Y (m) <input id="studio-target-y" type="number" step="0.1" min="0.0" max="5" value="0.5" />
+          </label>
+          <label title="Generic mobile camera lens preset (computes vertical/horizontal FOV and focal length)">
+            Phone Lens
+            <select id="studio-lens">
+              <option value="mobile_1x_standard">Phone 1x Standard (26mm)</option>
+              <option value="mobile_1x_wide">Phone 1x Wide (24mm)</option>
+              <option value="mobile_ultrawide">Phone 0.5x Ultra-Wide (13mm)</option>
+              <option value="mobile_tele_2x">Phone 2x Tele (52mm)</option>
+              <option value="custom">Custom FOV</option>
+            </select>
+          </label>
+          <label title="Vertical Field of View in degrees (auto-computed from Phone Lens)">
+            vFOV (°) <input id="studio-fov" type="number" step="0.1" min="15" max="135" value="53.06" />
+          </label>
+          <label title="Discard background depth beyond this distance (meters) to keep point cloud clean">
+            Max Depth (m) <input id="studio-max-depth" type="number" step="0.1" min="0.5" max="50" value="10.0" />
+          </label>
+          <button id="studio-apply-preset" class="btn-secondary">Reset Ring</button>
         </div>
 
         <div class="toolbar-group">
-          <span id="midas-badge" class="badge">MiDaS: checking...</span>
+          <label class="inline-toggle" title="Auto-level floor plane (pitch/roll/height) and align handheld camera offsets using metric depth + tracers">
+            <input id="studio-auto-align" type="checkbox" checked />
+            <span>Auto-Align Views</span>
+          </label>
+          <span id="midas-badge" class="badge">Depth: checking...</span>
           <button id="studio-reconstruct" class="btn-primary">Generate Depth &amp; Reconstruct 3D</button>
         </div>
+      </div>
+
+      <div id="studio-metrics-bar" class="metrics-bar">
+        Computing camera metrics...
       </div>
 
       <div id="studio-status" class="studio-status hidden"></div>
@@ -123,8 +154,14 @@
       <div class="studio-results grid-studio-results">
         <div class="card">
           <div class="card-header">
-            <span>Point Cloud (Real Images)</span>
-            <span id="studio-cloud-count" class="badge">0 pts</span>
+            <span>Point Cloud &amp; Camera Rig (1 sq = 1 m)</span>
+            <div class="header-actions">
+              <label class="inline-toggle" title="Show or hide the 4 camera frustums and look-at target">
+                <input id="studio-show-cameras" type="checkbox" checked />
+                <span>Cameras</span>
+              </label>
+              <span id="studio-cloud-count" class="badge">0 pts</span>
+            </div>
           </div>
           <div id="studio-cloud-view" class="viewport-3d"></div>
         </div>

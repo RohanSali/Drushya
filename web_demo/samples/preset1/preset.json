@@ -1,0 +1,34 @@
+{
+  "name": "Orange Chair (1m Ring)",
+  "radius_m": 1.0,
+  "height_m": 1.5,
+  "target_y": 0.5,
+  "mobile_profile": "mobile_1x_standard",
+  "max_depth_m": 1.85,
+  "cameras": [
+    {
+      "camera_id": 0,
+      "tracers": [
+        { "u": 318, "v": 348, "distance_m": 1.5 }
+      ]
+    },
+    {
+      "camera_id": 1,
+      "tracers": [
+        { "u": 355, "v": 335, "distance_m": 1.5 }
+      ]
+    },
+    {
+      "camera_id": 2,
+      "tracers": [
+        { "u": 285, "v": 280, "distance_m": 1.5 }
+      ]
+    },
+    {
+      "camera_id": 3,
+      "tracers": [
+        { "u": 285, "v": 325, "distance_m": 1.5 }
+      ]
+    }
+  ]
+}

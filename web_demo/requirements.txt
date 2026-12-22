@@ -5,3 +5,4 @@ httpx
 websockets>=15.0,<16.0
 opencv-python-headless
 numpy
+onnxruntime

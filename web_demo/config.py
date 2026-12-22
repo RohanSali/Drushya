@@ -31,3 +31,4 @@ JPEG_QUALITY = 75
 MAX_DEPTH = 50.0
 
 MIDAS_MODEL_PATH = str(_ROOT / "models" / "midas_v21_small_256.onnx")
+DEPTH_ANYTHING_MODEL_PATH = str(_ROOT / "models" / "depth_anything_v2_metric_indoor_small_q8.onnx")
