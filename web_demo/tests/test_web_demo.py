@@ -235,7 +235,18 @@ def test_web_demo_to_drushya_core_cross_service_flow():
     with TestClient(core_app), TestClient(web_app) as client:
         r_idx = client.get("/")
         assert r_idx.status_code == 200
-        assert "DRUSHYA 3D" in r_idx.text
+        assert "Drushya" in r_idx.text
+        assert "/app" in r_idx.text
+        assert "/static/assets/drushya-demo-showcase.jpg" in r_idx.text
+        assert "—" not in r_idx.text and "&mdash;" not in r_idx.text
+
+        r_app = client.get("/app")
+        assert r_app.status_code == 200
+        assert "Real-Data Studio" in r_app.text
+
+        r_hero = client.get("/static/assets/drushya-demo-showcase.jpg")
+        assert r_hero.status_code == 200
+        assert len(r_hero.content) > 1000
 
         r_st = client.get("/api/status")
         assert r_st.status_code == 200

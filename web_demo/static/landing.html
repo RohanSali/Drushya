@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drushya | Real-Time 3D Scene Regeneration</title>
+  <link rel="stylesheet" href="/static/landing.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="wordmark" href="/">
+        <span class="wordmark-text">Drushya</span>
+        <span class="wordmark-tag">3D Core</span>
+      </a>
+      <nav class="nav">
+        <a href="#overview">Overview</a>
+        <a href="#why">Why Drushya</a>
+        <a href="#applications">Applications</a>
+        <a class="btn-solid nav-btn" href="/app">Open Demo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- SECTION 1: HERO (Showcase Left + Big Direct Demo Callout Right) -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <figure class="hero-figure">
+          <a class="hero-frame" href="/app" title="Open Drushya Live Demo">
+            <img
+              src="/static/assets/drushya-demo-showcase.jpg"
+              alt="Drushya live workspace reconstructing a furnished room from 4 camera views into a 3D primitive world"
+            />
+          </a>
+          <figcaption class="hero-caption">
+            <span>4 synchronized camera views, 1.2M fused points, and 49 structured 3D primitives.</span>
+            <a href="/app">Inspect live</a>
+          </figcaption>
+        </figure>
+
+        <div class="hero-panel">
+          <p class="kicker">Interactive Demo</p>
+          <h1 class="demo-title">
+            <a href="/app">Try the Live 3D Reconstruction Demo</a>
+          </h1>
+          <p class="hero-desc">
+            Inspect live multi-camera streams rebuilding a full room in real time, or open
+            Real-Data Studio to generate a 3D scene from 4 everyday photos right in your browser.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn-solid btn-large" href="/app">Launch Demo &rarr;</a>
+            <a class="btn-outline btn-large" href="/app#studio">Open Photo Studio</a>
+          </div>
+
+          <dl class="hero-facts">
+            <div>
+              <dt>Input</dt>
+              <dd>4 RGB-D streams or 4 photos</dd>
+            </div>
+            <div>
+              <dt>Units</dt>
+              <dd>Real-world metric scale (m)</dd>
+            </div>
+            <div>
+              <dt>Control</dt>
+              <dd>Live 0 to 100 detail dial</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: WHAT DRUSHYA CORE DOES -->
+    <section id="overview" class="section border-top">
+      <div class="wrap split-section">
+        <div class="split-left">
+          <p class="kicker">What Is Drushya Core</p>
+          <h2>Clean 3D scene regeneration from multi-camera views.</h2>
+          <p class="body-muted">
+            Drushya Core observes an environment from multiple angles and rebuilds it as a compact,
+            interactive 3D scene. Instead of producing heavy, noisy raw scans, it represents rooms,
+            surfaces, and objects using basic geometric primitives grouped into structured hierarchies.
+          </p>
+        </div>
+
+        <div class="spec-list">
+          <div class="spec-row">
+            <h3>Geometry over raw polygons</h3>
+            <p>
+              Reconstructs walls, floors, furniture, and objects with accurate position, dimensions,
+              orientation, and uniform color so the resulting 3D world stays clean and readable.
+            </p>
+          </div>
+          <div class="spec-row">
+            <h3>Multi-level object hierarchy</h3>
+            <p>
+              Groups multi-part items such as tables and chairs into nested parent-child objects.
+              Users and downstream apps can select, measure, or hide any item or group independently.
+            </p>
+          </div>
+          <div class="spec-row">
+            <h3>Completion for occluded views</h3>
+            <p>
+              Estimates solid volumes when objects are only partially visible and grounds items
+              onto supporting surfaces so the scene stays physically coherent.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: WHY USE DRUSHYA CORE -->
+    <section id="why" class="section surface-subtle border-top">
+      <div class="wrap">
+        <div class="section-header">
+          <p class="kicker">Why Use Drushya Core</p>
+          <h2>Built for practical spatial software, not heavy file exports.</h2>
+        </div>
+
+        <div class="why-grid">
+          <article class="why-cell">
+            <h3>Small data footprint</h3>
+            <p>
+              Structured primitive scenes take kilobytes instead of gigabyte meshes, making them
+              fast to stream over standard networks and smooth to render on any browser or phone.
+            </p>
+          </article>
+          <article class="why-cell">
+            <h3>Live continuous updates</h3>
+            <p>
+              Maintains consistent object IDs and smooth poses as scenes change, avoiding noisy
+              frame-to-frame flicker during live monitoring.
+            </p>
+          </article>
+          <article class="why-cell">
+            <h3>Adjustable complexity</h3>
+            <p>
+              A single 0 to 100 complexity slider lets operators choose between minimal block
+              approximations for simple setups and finer part breakdown for dense rooms.
+            </p>
+          </article>
+          <article class="why-cell">
+            <h3>Client-agnostic core</h3>
+            <p>
+              Runs as a standalone 3D reconstruction service. Connect Unity simulations, web
+              dashboards, mobile apps, or physical camera rigs through one consistent interface.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: APPLICATIONS -->
+    <section id="applications" class="section border-top">
+      <div class="wrap">
+        <div class="section-header">
+          <p class="kicker">Applications</p>
+          <h2>Where Drushya Core fits in real workflows.</h2>
+        </div>
+
+        <div class="app-grid">
+          <article class="app-cell">
+            <span class="app-label">Robotics</span>
+            <h3>Indoor obstacle and workspace maps</h3>
+            <p>
+              Provide mobile robots with clean bounding geometry of rooms, furniture, and clear
+              floor areas for collision avoidance and path planning.
+            </p>
+          </article>
+
+          <article class="app-cell">
+            <span class="app-label">Digital Twins</span>
+            <h3>Fast, editable room models</h3>
+            <p>
+              Turn labs, offices, classrooms, or storage rooms into lightweight 3D layouts without
+              manual CAD modeling or heavy photogrammetry runs.
+            </p>
+          </article>
+
+          <article class="app-cell">
+            <span class="app-label">Monitoring</span>
+            <h3>Low-bandwidth 3D space oversight</h3>
+            <p>
+              Track layout changes, equipment placement, and spatial occupancy in 3D without
+              transmitting continuous raw video streams.
+            </p>
+          </article>
+
+          <article class="app-cell">
+            <span class="app-label">AR &amp; Spatial UI</span>
+            <h3>Surface and volume awareness</h3>
+            <p>
+              Detect floors, walls, tabletops, and object bounds so virtual overlays align accurately
+              with real-world geometry.
+            </p>
+          </article>
+
+          <article class="app-cell">
+            <span class="app-label">Space Planning</span>
+            <h3>Quick metric layout capture</h3>
+            <p>
+              Photograph a room or furniture piece from four sides on a smartphone and inspect
+              metric scale and arrangement directly in the browser.
+            </p>
+          </article>
+
+          <article class="app-cell">
+            <span class="app-label">Simulation</span>
+            <h3>Live visual-to-3D prototyping</h3>
+            <p>
+              Bridge multi-camera virtual environments or physical test rigs into structured 3D
+              hierarchies for perception testing and demonstrations.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPACT CLOSING BAR -->
+    <section class="closing border-top">
+      <div class="wrap closing-inner">
+        <div>
+          <h2>Explore the live workspace</h2>
+          <p>Switch between Live Monitor and Real-Data Studio with built-in presets or your own photos.</p>
+        </div>
+        <a class="btn-solid btn-large" href="/app">Open Demo &rarr;</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer border-top">
+    <div class="wrap footer-inner">
+      <span>Drushya 3D Scene Regeneration</span>
+      <div class="footer-links">
+        <a href="/app">Live Monitor</a>
+        <a href="/app#studio">Real-Data Studio</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

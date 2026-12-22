@@ -227,7 +227,15 @@ def create_app(
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
     @app.get("/")
-    async def index():
+    async def landing():
+        landing_file = _STATIC_DIR / "landing.html"
+        if landing_file.is_file():
+            return FileResponse(str(landing_file))
+        return FileResponse(str(_STATIC_DIR / "index.html"))
+
+    @app.get("/app")
+    @app.get("/demo")
+    async def demo_app():
         return FileResponse(str(_STATIC_DIR / "index.html"))
 
     @app.get("/api/status")

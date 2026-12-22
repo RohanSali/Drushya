@@ -16,11 +16,11 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <a class="brand" href="/" title="Back to Drushya Overview" style="text-decoration:none;color:inherit;">
       <span class="brand-dot"></span>
       <span class="brand-title">DRUSHYA 3D</span>
       <span class="brand-sub">Scene Regeneration</span>
-    </div>
+    </a>
 
     <nav class="tabs">
       <button class="tab-btn active" data-tab="live">Live Monitor</button>
@@ -28,6 +28,12 @@
     </nav>
 
     <div class="topbar-right">
+      <div id="live-layout-control" class="layout-control" role="group" aria-label="Live Monitor Layout" title="Switch Live Monitor layout">
+        <button class="layout-btn active" data-layout="2x2" title="2×2 Grid">2×2</button>
+        <button class="layout-btn" data-layout="2x1" title="2×1 Side-by-Side">2×1</button>
+        <button class="layout-btn" data-layout="1" title="Single Full Window">1</button>
+      </div>
+
       <div class="temp-control" title="Scene complexity tradeoff: 0 = Simple primitives, 50 = Balanced, 100 = Detailed">
         <span class="temp-label">Complexity</span>
         <span class="temp-bound">0</span>
@@ -46,10 +52,15 @@
   <main>
     <!-- TAB 1: LIVE MONITOR -->
     <section id="tab-live" class="tab-panel active">
-      <div class="grid-2x2">
-        <div class="card">
+      <div id="live-grid" class="grid-2x2 layout-2x2">
+        <div class="card" data-panel="cameras">
           <div class="card-header">
-            <span>Camera Feeds</span>
+            <select class="card-title-select" data-panel-select="cameras" aria-label="Select panel">
+              <option value="cameras" selected>Camera Feeds</option>
+              <option value="cloud">Fused Point Cloud</option>
+              <option value="world">Generated 3D World</option>
+              <option value="hierarchy">Scene Hierarchy &amp; Inspector</option>
+            </select>
             <span id="live-cam-count" class="badge">0/4 online</span>
           </div>
           <div class="cam-grid-2x2">
@@ -60,25 +71,40 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-panel="cloud">
           <div class="card-header">
-            <span>Fused Point Cloud</span>
+            <select class="card-title-select" data-panel-select="cloud" aria-label="Select panel">
+              <option value="cameras">Camera Feeds</option>
+              <option value="cloud" selected>Fused Point Cloud</option>
+              <option value="world">Generated 3D World</option>
+              <option value="hierarchy">Scene Hierarchy &amp; Inspector</option>
+            </select>
             <span id="live-cloud-count" class="badge">0 pts</span>
           </div>
           <div id="live-cloud-view" class="viewport-3d"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-panel="world">
           <div class="card-header">
-            <span>Generated 3D World</span>
+            <select class="card-title-select" data-panel-select="world" aria-label="Select panel">
+              <option value="cameras">Camera Feeds</option>
+              <option value="cloud">Fused Point Cloud</option>
+              <option value="world" selected>Generated 3D World</option>
+              <option value="hierarchy">Scene Hierarchy &amp; Inspector</option>
+            </select>
             <span id="live-world-count" class="badge">0 objects</span>
           </div>
           <div id="live-world-view" class="viewport-3d"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-panel="hierarchy">
           <div class="card-header">
-            <span>Scene Hierarchy &amp; Inspector</span>
+            <select class="card-title-select" data-panel-select="hierarchy" aria-label="Select panel">
+              <option value="cameras">Camera Feeds</option>
+              <option value="cloud">Fused Point Cloud</option>
+              <option value="world">Generated 3D World</option>
+              <option value="hierarchy" selected>Scene Hierarchy &amp; Inspector</option>
+            </select>
             <span id="live-sync-tag" class="badge">Sync: 0</span>
           </div>
           <div class="hierarchy-split">

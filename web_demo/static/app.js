@@ -507,19 +507,88 @@ function setTempUI(val) {
 }
 
 // --- Tabs ---
+function activateTab(tabName) {
+  if (tabName !== "live" && tabName !== "studio") return;
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabName}`));
+  const layoutCtrl = document.getElementById("live-layout-control");
+  if (layoutCtrl) layoutCtrl.classList.toggle("hidden", tabName !== "live");
+  activeTab = tabName;
+}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+});
+
+if (location.hash === "#studio") {
+  activateTab("studio");
+}
+
+// --- TAB 1: LIVE MONITOR ---
+const liveLayoutState = {
+  mode: "2x2",
+  slots: {
+    "2x2": ["cameras", "cloud", "world", "hierarchy"],
+    "2x1": ["cameras", "world"],
+    "1": ["world"],
+  },
+};
+
+function applyLiveLayout() {
+  const grid = document.getElementById("live-grid");
+  const mode = liveLayoutState.mode;
+  const activeSlots = liveLayoutState.slots[mode];
+
+  grid.classList.remove("layout-2x2", "layout-2x1", "layout-1");
+  grid.classList.add(`layout-${mode}`);
+
+  document.querySelectorAll(".layout-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.layout === mode);
+  });
+
+  grid.querySelectorAll(":scope > .card[data-panel]").forEach((card) => {
+    const pid = card.dataset.panel;
+    const slotIdx = activeSlots.indexOf(pid);
+    const sel = card.querySelector(".card-title-select");
+    if (sel) sel.value = pid;
+    if (slotIdx === -1) {
+      card.classList.add("panel-hidden");
+      card.style.order = "";
+    } else {
+      card.classList.remove("panel-hidden");
+      card.style.order = String(slotIdx);
+    }
+  });
+}
+
+document.querySelectorAll(".layout-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    activeTab = btn.dataset.tab;
-    document.getElementById(`tab-${activeTab}`).classList.add("active");
+    liveLayoutState.mode = btn.dataset.layout;
+    applyLiveLayout();
   });
 });
 
-// --- TAB 1: LIVE MONITOR ---
+document.querySelectorAll(".card-title-select").forEach((sel) => {
+  sel.addEventListener("change", () => {
+    const currentPanelId = sel.dataset.panelSelect;
+    const chosenPanelId = sel.value;
+    const activeSlots = liveLayoutState.slots[liveLayoutState.mode];
+    const currentIdx = activeSlots.indexOf(currentPanelId);
+    if (currentIdx === -1) return;
+
+    const existingIdx = activeSlots.indexOf(chosenPanelId);
+    if (existingIdx !== -1 && existingIdx !== currentIdx) {
+      // Swap the two visible slots
+      activeSlots[existingIdx] = currentPanelId;
+    }
+    activeSlots[currentIdx] = chosenPanelId;
+    applyLiveLayout();
+  });
+});
+
 const liveCloudVP = createViewport3D(document.getElementById("live-cloud-view"));
 const liveWorldVP = createViewport3D(document.getElementById("live-world-view"));
+applyLiveLayout();
 const liveState = { hidden: new Set(), collapsed: new Set(), selected: null };
 let lastLiveData = null;
 
